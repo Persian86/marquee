@@ -326,9 +326,19 @@ r.get('/match/:id', wrap(async (req, res) => {
 r.post('/match/:id', wrap(async (req, res) => {
   const item = db.prepare('SELECT * FROM items WHERE id = ?').get(req.params.id);
   if (!item || !['movie', 'show'].includes(item.type)) return res.status(404).json({ error: 'Not found' });
-  const meta = item.type === 'movie' ? await tmdb.movieDetails(req.body.tmdbId, item.year) : await tmdb.showDetails(req.body.tmdbId, item.year);
-  db.prepare('UPDATE items SET poster = NULL, backdrop = NULL, certification = NULL, level = NULL, collection_id = NULL, trailer = NULL WHERE id = ?').run(item.id);
+  // A "show" that's really a collection can take a film's artwork and description (its id stays unset,
+  // because it isn't a TV series), and keeps it: poster and backdrop are locked
+  const viaMovie = item.type === 'show' && req.body.media === 'movie';
+  const meta = item.type === 'movie' ? await tmdb.movieDetails(req.body.tmdbId, item.year)
+    : viaMovie ? await tmdb.showFromMovie(req.body.tmdbId, item.year) : await tmdb.showDetails(req.body.tmdbId, item.year);
+  db.prepare(`UPDATE items SET poster = NULL, backdrop = NULL, certification = NULL, level = NULL, collection_id = NULL, trailer = NULL${viaMovie ? ', tmdb_id = NULL' : ''} WHERE id = ?`).run(item.id);
   scanner.applyMeta(item.id, meta);
+  if (viaMovie) {
+    const locked = new Set(JSON.parse(db.prepare('SELECT locked FROM items WHERE id = ?').get(item.id).locked || '[]'));
+    for (const c of ['poster', 'backdrop', 'title', 'overview']) locked.add(c);
+    db.prepare('UPDATE items SET locked = ?, metadata_done = 2 WHERE id = ?').run(JSON.stringify([...locked]), item.id);
+    return res.json({ ok: true });
+  }
   if (item.type === 'show') {
     db.prepare('UPDATE items SET metadata_done = 0, still = NULL WHERE parent_id = ?').run(item.id);
     tmdb.clearSeasonCache();

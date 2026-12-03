@@ -145,4 +145,19 @@ function sortTitle(title) {
   return title.toLowerCase().replace(/^(the|a|an)\s+/, '').trim();
 }
 
-module.exports = { showFromPath, showKey, stripSeason, parseEdition, isVideo, isSample, parseTitleYear, parseEpisode, episodeTitleFromName, sortTitle, VIDEO_EXT };
+/**
+ * A clean name to search for and to show when nothing matched:
+ * "Pixar Short Films Collection - Volume 2 (2007–2012) (" → "Pixar Short Films Collection - Volume 2".
+ * (Only for searching and display — the scanner's show identity is left alone.)
+ */
+function searchTitle(raw) {
+  let s = String(raw || '');
+  s = s.replace(/[(\[]\s*(?:19|20)\d{2}\s*[-–—]\s*(?:(?:19|20)\d{2})?\s*[)\]]?/g, ' '); // (2007–2012), [2007-]
+  s = s.replace(/[(\[][^)\]]*$/, ' ');   // an unclosed "(" and whatever follows it
+  s = s.replace(/[(\[]\s*[)\]]/g, ' ');  // empty brackets
+  const { title } = parseTitleYear(s + '.mkv'); // a pretend extension, so a real word at the end isn't taken for one
+  // Junk like "(1080p BluRay x265)" is cut from its first word, which can leave a "(" behind
+  return clean(title.replace(/[(\[][^)\]]*$/, ' ').replace(/[(\[]\s*[)\]]/g, ' ')).replace(/[\s:–—-]+$/, '').trim();
+}
+
+module.exports = { searchTitle, showFromPath, showKey, stripSeason, parseEdition, isVideo, isSample, parseTitleYear, parseEpisode, episodeTitleFromName, sortTitle, VIDEO_EXT };

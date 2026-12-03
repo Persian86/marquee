@@ -492,7 +492,7 @@ async function addToList(x, reload) {
 }
 
 function fixMatch(x) {
-  const m = modal(`<h2>Fix match</h2><p class="hint">Search The Movie Database and pick the right ${x.type === 'show' ? 'show' : 'movie'}.</p>
+  const m = modal(`<h2>Fix match</h2><p class="hint">Search The Movie Database and pick the right ${x.type === 'show' ? 'show. A folder of films or shorts (like a Pixar shorts collection) can use a film’s artwork too' : 'movie'}.</p>
     <form id="mf" class="btn-row" style="margin-bottom:12px;flex-wrap:nowrap"><input class="input" name="q" value="${esc(x.title)}"><button class="btn primary">Search</button></form>
     <div class="match-list" id="ml"></div>
     <div class="btn-row" style="margin-top:14px"><button class="btn small" id="refreshOne">${ICON.refresh} Just refresh info</button></div>`);
@@ -500,11 +500,11 @@ function fixMatch(x) {
     $('#ml', m.el).innerHTML = '<div class="center" style="min-height:120px"><div class="spinner"></div></div>';
     try {
       const res = await api(`/api/admin/match/${x.id}?q=${encodeURIComponent(q)}`);
-      $('#ml', m.el).innerHTML = res.length ? res.map(r => `<button data-id="${r.tmdb_id}">${r.poster ? `<img src="${r.poster}" alt="">` : '<span class="noimg"></span>'}
-        <span><b>${esc(r.title)}</b> <span style="color:var(--muted)">${esc(r.year)}</span><p>${esc(r.overview)}</p></span></button>`).join('') : '<p class="hint">No results.</p>';
+      $('#ml', m.el).innerHTML = res.length ? res.map(r => `<button data-id="${r.tmdb_id}" data-media="${r.media || ''}">${r.poster ? `<img src="${r.poster}" alt="">` : '<span class="noimg"></span>'}
+        <span><b>${esc(r.title)}</b> <span style="color:var(--muted)">${esc(r.year)}${x.type === 'show' && r.media === 'movie' ? ' · film' : ''}</span><p>${esc(r.overview)}</p></span></button>`).join('') : '<p class="hint">No results.</p>';
       $$('#ml button', m.el).forEach(b => b.onclick = async () => {
         b.disabled = true;
-        try { await api(`/api/admin/match/${x.id}`, { body: { tmdbId: +b.dataset.id } }); m.close(); toast('Updated'); route(); }
+        try { await api(`/api/admin/match/${x.id}`, { body: { tmdbId: +b.dataset.id, media: b.dataset.media } }); m.close(); toast('Updated'); route(); }
         catch (e) { toast(e.message); b.disabled = false; }
       });
     } catch (e) { $('#ml', m.el).innerHTML = `<p class="hint">${esc(e.message)}</p>`; }

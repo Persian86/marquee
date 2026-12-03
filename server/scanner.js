@@ -438,6 +438,11 @@ function grabFrame(file, at, width = 480) {
   });
 }
 
+// Shows still without a poster are looked up again now and then (a download may have failed, or the
+// lookup may have improved), but not on every scan
+const posterRetry = new Map();
+const POSTER_RETRY_MS = 6 * 60 * 60 * 1000;
+
 async function fetchMetadata() {
   const hasKey = !!tmdb.apiKey();
   // metadata_done: 0 = never tried, 1 = local only (no key at the time), 2 = done
@@ -445,6 +450,14 @@ async function fetchMetadata() {
     WHERE i.type IN ('movie','show','episode','home') AND (i.metadata_done < ?
       OR (? AND i.type IN ('movie','show') AND i.tmdb_id IS NOT NULL AND i.meta_version < ${META_VERSION}))
     ORDER BY CASE i.type WHEN 'show' THEN 0 WHEN 'movie' THEN 1 ELSE 2 END, i.id`).all(hasKey ? 2 : 1, hasKey ? 1 : 0);
+  if (hasKey) {
+    const seen = new Set(pending.map(p => p.id));
+    const bare = db.prepare(`SELECT i.*, l.path AS lib_path FROM items i JOIN libraries l ON l.id = i.library_id
+      WHERE i.type = 'show' AND i.poster IS NULL AND i.metadata_done = 2`).all()
+      .filter(i => !seen.has(i.id) && Date.now() - (posterRetry.get(i.id) || 0) > POSTER_RETRY_MS);
+    for (const i of bare) posterRetry.set(i.id, Date.now());
+    pending.unshift(...bare);
+  }
   status.phase = 'Fetching posters & info';
   status.total = pending.length;
   status.done = 0;
@@ -496,6 +509,11 @@ async function fetchMetadata() {
         // Already matched (possibly fixed by hand) — refresh by id, don't search again
         if (item.type === 'movie') meta = tmdbId ? await tmdb.movieDetails(tmdbId, item.year) : await tmdb.lookupMovie(item.title, item.year);
         else if (item.type === 'show') meta = tmdbId ? await tmdb.showDetails(tmdbId, item.year) : await tmdb.lookupShow(item.title, item.year);
+        if (item.type === 'show' && !meta) {
+          // Nothing matched: at least show a tidy name ("… (2007–2012) (" → "…")
+          const tidy = parse.searchTitle(item.title);
+          if (tidy && tidy !== item.title) applyMeta(item.id, { title: tidy });
+        }
         else if (item.type === 'episode' && item.episode != null) {
           const show = db.prepare('SELECT tmdb_id FROM items WHERE id = ?').get(item.parent_id);
           if (show?.tmdb_id) meta = await tmdb.lookupEpisode(show.tmdb_id, item.season, item.episode);
@@ -509,6 +527,14 @@ async function fetchMetadata() {
         done = /No TMDB|401/.test(e.message) ? 1 : 0;
       }
     } else if (n) applyMeta(item.id, n);
+    if (item.type === 'show') {
+      // Still no artwork of its own? Borrow a picture from one of its episodes, so it isn't a blank tile
+      const cur = db.prepare('SELECT poster, backdrop FROM items WHERE id = ?').get(item.id);
+      if (!cur.backdrop) {
+        const ep = db.prepare("SELECT still FROM items WHERE parent_id = ? AND still IS NOT NULL ORDER BY season, episode, id LIMIT 1").get(item.id);
+        if (ep) db.prepare('UPDATE items SET backdrop = ? WHERE id = ?').run(ep.still, item.id);
+      }
+    }
     if (item.type === 'episode' && !local.still) {
       const cur = db.prepare('SELECT still FROM items WHERE id = ?').get(item.id);
       if (!cur.still) {
