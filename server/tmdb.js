@@ -149,19 +149,75 @@ async function cacheTmdbPath(rel) {
 async function lookupShow(title, year) {
   let res = await tmdb('/search/tv', { query: title, first_air_date_year: year });
   if (!res.results.length && year) res = await tmdb('/search/tv', { query: title });
-  if (!res.results.length) return null;
-  return showDetails(res.results[0].id, year);
+  if (res.results.length) return showDetails(res.results[0].id, year);
+  return lookupShowHarder(title, year);
+}
+
+// ---- When a "show" folder doesn't match a TV series straight away ----
+// Folders in TV libraries are often collections rather than series ("Pixar Short Films Collection - Volume 2
+// (2007–2012) (1080p…)", "Peanuts - Holiday Features and Specials"). Try a cleaned-up name and simpler
+// versions of it, as a TV series, then as a film (TMDB lists many of these collections as films), then as a
+// film collection. Only results whose name really fits are taken, so "Zoey Movies" doesn't become "Zoey 101".
+const STOP = new Set(['the', 'a', 'an', 'and', 'of', 'collection', 'complete', 'specials', 'special', 'features', 'feature', 'holiday', 'volume', 'vol', 'series', 'tv', 'movies', 'films', 'shorts']);
+const words = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/&/g, ' and ').split(/[^a-z0-9]+/).filter(Boolean);
+/** Does the result's name fit what we searched for? Most of the searched words must be in it, and vice versa. */
+function fits(query, name) {
+  const q = words(query), n = new Set(words(name));
+  if (!q.length || !n.size) return false;
+  const qKey = q.filter(w => !STOP.has(w)), nKey = [...n].filter(w => !STOP.has(w));
+  const hit = q.filter(w => n.has(w)).length / q.length;
+  const keyHit = qKey.length ? qKey.filter(w => n.has(w)).length / qKey.length : hit;
+  const back = nKey.length ? nKey.filter(w => q.includes(w)).length / nKey.length : 1;
+  return keyHit === 1 && hit >= 0.6 && back >= 0.5;
+}
+function variants(title) {
+  const base = require('./parse').searchTitle(title) || String(title || '').trim();
+  const out = [];
+  const add = v => { v = String(v || '').replace(/\s+/g, ' ').trim(); if (v.length >= 2 && !out.includes(v)) out.push(v); };
+  add(base);
+  add(base.replace(/\s+[-–]\s+/g, ': '));            // TMDB writes "Collection: Volume 2"
+  add(base.split(/\s+[-–:]\s+/)[0]);                  // "Peanuts - Holiday Features and Specials" → "Peanuts"
+  return out;
+}
+/** A film's details, worn by a "show": artwork and description only (its TMDB id belongs to a film, not a series). */
+async function showFromMovie(id, year) {
+  const m = await movieDetails(id, year);
+  return { title: m.title, year: m.year, overview: m.overview, tagline: m.tagline, vote: m.vote, genres: m.genres,
+    certification: m.certification, level: m.level, poster: m.poster, backdrop: m.backdrop, viaMovie: true };
+}
+async function lookupShowHarder(title, year) {
+  for (const q of variants(title)) {
+    const tv = (await tmdb('/search/tv', { query: q })).results.find(r => fits(q, r.name) || fits(q, r.original_name));
+    if (tv) return showDetails(tv.id, year);
+    const film = (await tmdb('/search/movie', { query: q, include_adult: 'false' })).results.find(r => fits(q, r.title) || fits(q, r.original_title));
+    if (film) return showFromMovie(film.id, year);
+  }
+  for (const q of variants(title)) {
+    const col = (await tmdb('/search/collection', { query: q })).results.find(r => fits(q, r.name.replace(/\s*collection$/i, '')) || fits(q, r.name));
+    if (col) {
+      return { overview: col.overview || undefined, poster: await cacheImage(col.poster_path, 'w500'), backdrop: await cacheImage(col.backdrop_path, 'w1280'), viaMovie: true };
+    }
+  }
+  return null;
 }
 
 async function search(kind, query) {
   const res = await tmdb(kind === 'show' ? '/search/tv' : '/search/movie', { query, include_adult: 'false' });
-  return res.results.slice(0, 12).map(r => ({
+  const card = media => r => ({
     tmdb_id: r.id,
+    media,
     title: r.title || r.name,
     year: (r.release_date || r.first_air_date || '').slice(0, 4),
     overview: r.overview,
     poster: r.poster_path ? `https://image.tmdb.org/t/p/w185${r.poster_path}` : null,
-  }));
+  });
+  const list = res.results.slice(0, 12).map(card(kind === 'show' ? 'tv' : 'movie'));
+  // For a "show" that's really a collection of films or shorts, offer films too
+  if (kind === 'show' && list.length < 12) {
+    const films = await tmdb('/search/movie', { query, include_adult: 'false' }).catch(() => ({ results: [] }));
+    list.push(...films.results.slice(0, 12 - list.length).map(card('movie')));
+  }
+  return list;
 }
 
 async function showDetails(id, year) {
@@ -240,4 +296,4 @@ async function trending() {
   }));
 }
 
-module.exports = { seasonList, seasonEpisodes, findByImdb, images, externalIds, searchMulti, trending, cacheImage, cacheTmdbPath, lookupMovie, lookupShow, lookupEpisode, movieDetails, showDetails, search, cacheLocalImage, testKey, apiKey, levelFor, LEVEL_NAMES, IMG_DIR, clearSeasonCache };
+module.exports = { showFromMovie, seasonList, seasonEpisodes, findByImdb, images, externalIds, searchMulti, trending, cacheImage, cacheTmdbPath, lookupMovie, lookupShow, lookupEpisode, movieDetails, showDetails, search, cacheLocalImage, testKey, apiKey, levelFor, LEVEL_NAMES, IMG_DIR, clearSeasonCache };
