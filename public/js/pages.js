@@ -491,8 +491,8 @@ async function addToList(x, reload) {
   };
 }
 
-function fixMatch(x) {
-  const m = modal(`<h2>Fix match</h2><p class="hint">Search The Movie Database and pick the right ${x.type === 'show' ? 'show. A folder of films or shorts (like a Pixar shorts collection) can use a film’s artwork too' : 'movie'}.</p>
+async function fixMatch(x) {
+  const m = modal(`<h2>Fix match</h2><p class="hint">Search The Movie Database and pick the right ${x.type === 'show' ? 'show. A folder of films or shorts (like a Pixar shorts collection) can use a film’s artwork too' : 'movie'}.</p><p class="hint" id="mfile" hidden></p>
     <form id="mf" class="btn-row" style="margin-bottom:12px;flex-wrap:nowrap"><input class="input" name="q" value="${esc(x.title)}"><button class="btn primary">Search</button></form>
     <div class="match-list" id="ml"></div>
     <div class="btn-row" style="margin-top:14px"><button class="btn small" id="refreshOne">${ICON.refresh} Just refresh info</button></div>`);
@@ -511,7 +511,14 @@ function fixMatch(x) {
   };
   $('#mf', m.el).onsubmit = e => { e.preventDefault(); search(new FormData(e.target).get('q')); };
   $('#refreshOne', m.el).onclick = async () => { await api('/api/admin/refresh', { body: { itemId: x.id } }); m.close(); toast('Refreshing — check back in a moment'); };
-  search(x.title);
+  // Start from what the file is called, not from the (possibly wrong) film it shows now
+  const f = x.type === 'movie' ? await api(`/api/admin/match/${x.id}/file`).catch(() => null) : null;
+  if (f) {
+    const p = $('#mfile', m.el);
+    p.textContent = `File: ${f.file}${f.minutes ? ` · ${f.minutes} min` : ''}`; p.hidden = false;
+    $('[name=q]', m.el).value = f.guess;
+  }
+  search(f ? f.guess : x.title);
 }
 
 // ---------- My List, collections, lists, people ----------

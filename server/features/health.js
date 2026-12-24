@@ -4,6 +4,8 @@ const path = require('path');
 const { db } = require('../db');
 const tmdb = require('../tmdb');
 const C = require('../common');
+const match = require('../match');
+const scanner = require('../scanner');
 
 const norm = s => String(s || '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, ' ').trim();
 function similarity(a, b) {
@@ -18,7 +20,7 @@ function similarity(a, b) {
 let cache = null, building = null;
 
 async function build() {
-  const out = { at: Date.now(), broken: [], missing: [], gaps: [], matches: [], artwork: [], duplicates: [], notes: [] };
+  const out = { at: Date.now(), broken: [], missing: [], gaps: [], matches: [], corrected: [], artwork: [], duplicates: [], notes: [] };
 
   // 1. Files that can't be read, or have disappeared
   for (const r of db.prepare("SELECT i.id, i.type, i.title, i.path, i.size, i.duration, i.probe, i.parent_id, s.title AS show FROM items i LEFT JOIN items s ON s.id = i.parent_id WHERE i.type IN ('movie','episode','home','track') AND i.path IS NOT NULL").iterate()) {
@@ -37,17 +39,40 @@ async function build() {
   for (const r of db.prepare("SELECT id, title FROM items WHERE type = 'photo' AND faces_done = 2 LIMIT 200").all()) out.broken.push({ id: r.id, type: 'photo', title: r.title, problem: "Photo couldn't be opened" });
 
   // 2. Matches worth checking (no match at all, or the file name and match disagree)
-  for (const r of db.prepare("SELECT i.id, i.type, i.title, i.year, i.tmdb_id, i.path, i.folder_key, i.poster, i.locked FROM items i WHERE i.type IN ('movie','show')").iterate()) {
+  const counts = scanner.filmsPerFolder();
+  for (const r of db.prepare("SELECT i.id, i.type, i.title, i.year, i.tmdb_id, i.path, i.folder_key, i.poster, i.locked, i.duration, i.runtime, i.matched_by, l.path AS lib_path FROM items i JOIN libraries l ON l.id = i.library_id WHERE i.type IN ('movie','show')").iterate()) {
     const locked = (() => { try { return JSON.parse(r.locked || '[]'); } catch { return []; } })();
     if (!r.tmdb_id) { out.matches.push({ id: r.id, type: r.type, title: r.title, problem: 'Not matched — no poster, cast or description' }); continue; }
-    const source = r.type === 'show' ? (r.folder_key || '') : path.basename(path.dirname(r.path)) + ' ' + path.basename(r.path);
-    const fromName = require('../parse').parseTitleYear(r.type === 'show' ? r.folder_key || '' : (r.folder_key || '').split('/')[0] || path.basename(r.path));
+    if (r.type === 'movie') {
+      // Same reading of the name (and running time) that the scanner matches with
+      const readings = scanner.filmReadings(r.path, r.lib_path, counts);
+      const minutes = r.duration ? r.duration / 60 : null;
+      if (!['manual', 'id'].includes(r.matched_by) && !locked.includes('title') && readings.length && !match.looksRight(readings, r)) {
+        const s = readings.map(x => match.score(x, r, minutes)).sort((a, b) => b.points - a.points)[0];
+        const why = [];
+        if (s.sim < 0.8) why.push('the names differ');
+        if (s.gap > 1) why.push(`the file name says ${(readings.find(x => x.year) || {}).year}`);
+        if (s.run === 'off' || s.run === 'bad') why.push(`the file runs ${Math.round(minutes)} min, the film ${r.runtime} min`);
+        // An alternative title ("Nanny McPhee Returns") or a slightly off year is fine when the length agrees
+        if (why.length && !(s.run === 'good' && (s.gap == null || s.gap <= 1 || s.sim >= 0.9))) {
+          out.matches.push({ id: r.id, type: r.type, title: r.title, year: r.year, problem: `Matched as “${r.title}${r.year ? ` (${r.year})` : ''}”, but ${why.join(' and ')} — ${path.basename(r.path)}` });
+        }
+      }
+      if (!r.poster) out.artwork.push({ id: r.id, type: r.type, title: r.title, problem: 'No poster' });
+      continue;
+    }
+    const source = r.folder_key || '';
+    const fromName = require('../parse').parseTitleYear(r.folder_key || '');
     if (!locked.includes('title') && fromName.title) {
       const sim = similarity(fromName.title, r.title);
       const yearOff = fromName.year && r.year && Math.abs(fromName.year - r.year) > 1;
       if (sim < 0.34 || yearOff) out.matches.push({ id: r.id, type: r.type, title: r.title, year: r.year, problem: `Matched as “${r.title}${r.year ? ` (${r.year})` : ''}” but the file is “${fromName.title}${fromName.year ? ` (${fromName.year})` : ''}”`, file: source });
     }
     if (!r.poster) out.artwork.push({ id: r.id, type: r.type, title: r.title, problem: 'No poster' });
+  }
+
+  for (const c of db.prepare('SELECT m.*, i.title FROM match_changes m JOIN items i ON i.id = m.item_id ORDER BY m.at DESC').all()) {
+    out.corrected.push({ id: c.item_id, type: 'movie', title: `${c.new_title}${c.new_year ? ` (${c.new_year})` : ''}`, oldId: c.old_tmdb_id, problem: `Was “${c.old_title}${c.old_year ? ` (${c.old_year})` : ''}” — ${c.file}` });
   }
 
   // 3. Duplicates (same film more than once)
@@ -95,7 +120,7 @@ async function build() {
   }
   out.summary = {
     broken: out.broken.filter(x => !x.minor).length, missing: out.missing.length, gaps: out.gaps.length, matches: out.matches.length,
-    artwork: out.artwork.length, duplicates: out.duplicates.length,
+    artwork: out.artwork.length, duplicates: out.duplicates.length, corrected: out.corrected.length,
   };
   out.summary.total = out.summary.broken + out.summary.missing + out.summary.gaps + out.summary.matches + out.summary.duplicates;
   return out;

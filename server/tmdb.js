@@ -4,6 +4,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { CONFIG_DIR, TMDB_API_KEY } = require('./config');
 const { getSetting } = require('./db');
+const match = require('./match');
 
 const IMG_DIR = path.join(CONFIG_DIR, 'images');
 fs.mkdirSync(IMG_DIR, { recursive: true });
@@ -61,10 +62,23 @@ async function cacheImage(tmdbPath, size) {
   const dest = path.join(IMG_DIR, name);
   if (fs.existsSync(dest)) return name;
   try {
-    const res = await fetch(`https://image.tmdb.org/t/p/${size}${tmdbPath}`, { signal: AbortSignal.timeout(20000) });
-    if (!res.ok) return null;
-    fs.writeFileSync(dest, Buffer.from(await res.arrayBuffer()));
-    return name;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const res = await fetch(`https://image.tmdb.org/t/p/${size}${tmdbPath}`, { signal: AbortSignal.timeout(20000) });
+        if (res.ok) {
+          const data = Buffer.from(await res.arrayBuffer());
+          if (!data.length) throw new Error('Empty picture');
+          // Written under another name first, so a half-finished download is never shown as the poster
+          const part = `${dest}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.part`;
+          fs.writeFileSync(part, data);
+          fs.renameSync(part, dest);
+          return name;
+        }
+        if (res.status !== 429 && res.status < 500) return null;
+      } catch (e) { if (attempt === 2) throw e; }
+      await new Promise(r => setTimeout(r, 600 * (attempt + 1)));
+    }
+    return null;
   } catch { return null; }
 }
 
@@ -88,15 +102,42 @@ function pickCert(list, getCert) {
   return null;
 }
 
-async function lookupMovie(title, year) {
-  let res = await tmdb('/search/movie', { query: title, year, include_adult: 'false' });
-  if (!res.results.length && year) res = await tmdb('/search/movie', { query: title, include_adult: 'false' });
-  if (!res.results.length) return null;
-  return movieDetails(res.results[0].id, year);
+const yearOf = date => (date ? parseInt(date.slice(0, 4), 10) || null : null);
+async function searchMovies(query, year) {
+  // primary_release_year, not year: "year" also counts re-releases, so "Aladdin 2019" would find the 1992 film
+  const res = await tmdb('/search/movie', { query, primary_release_year: year, include_adult: 'false' });
+  return (res.results || []).map(r => ({ id: r.id, title: r.title, original_title: r.original_title, year: yearOf(r.release_date), votes: r.vote_count || 0 }));
+}
+const rawMovie = id => tmdb(`/movie/${id}`, { append_to_response: 'release_dates,credits,videos,alternative_titles' });
+const filmFacts = d => ({ id: d.id, title: d.title, original_title: d.original_title, year: yearOf(d.release_date), runtime: d.runtime || null,
+  votes: d.vote_count || 0, altTitles: (d.alternative_titles?.titles || []).map(t => t.title), raw: d });
+
+/** Find the film a file really is (see match.js). Returns { id, meta(), score } or null. */
+async function identifyMovie(readings, minutes) {
+  const hit = await match.findMovie(readings, minutes, { search: searchMovies, details: async id => filmFacts(await rawMovie(id)) });
+  return hit && { id: hit.id, title: hit.details.title, year: hit.details.year, score: hit.score, meta: () => movieDetails(hit.id, hit.details.year, hit.details.raw) };
+}
+/** How well does the film a file is matched to now fit? */
+async function rateMovie(id, readings, minutes) {
+  const film = filmFacts(await rawMovie(id));
+  const s = readings.map(r => match.score(r, film, minutes)).sort((a, b) => b.points - a.points)[0];
+  return { ...s, convincing: match.convincing(s), title: film.title, year: film.year, meta: () => movieDetails(id, film.year, film.raw) };
 }
 
-async function movieDetails(id, year) {
-  const d = await tmdb(`/movie/${id}`, { append_to_response: 'release_dates,credits,videos' });
+// TMDB has no main poster for some films, but often has one in another language
+async function posterFor(kind, d) {
+  const main = await cacheImage(d.poster_path, 'w500');
+  if (main || d.poster_path) return main;
+  try {
+    const list = (await tmdb(`/${kind}/${d.id}/images`)).posters || [];
+    const rank = p => (p.iso_639_1 === 'en' ? 2 : !p.iso_639_1 || p.iso_639_1 === d.original_language ? 1 : 0);
+    const best = list.sort((a, b) => rank(b) - rank(a) || b.vote_average - a.vote_average)[0];
+    return best ? await cacheImage(best.file_path, 'w500') : null;
+  } catch { return null; }
+}
+
+async function movieDetails(id, year, raw) {
+  const d = raw || await rawMovie(id);
   const cert = pickCert(d.release_dates?.results || [], r => {
     const withCert = (r.release_dates || []).filter(x => x.certification);
     const theatrical = withCert.find(x => x.type === 3) || withCert[0];
@@ -114,7 +155,7 @@ async function movieDetails(id, year) {
     genres: (d.genres || []).map(g => g.name).join(', '),
     certification: cert,
     level: levelFor(cert),
-    poster: await cacheImage(d.poster_path, 'w500'),
+    poster: await posterFor('movie', d),
     backdrop: await cacheImage(d.backdrop_path, 'w1280'),
     collection: d.belongs_to_collection ? {
       id: d.belongs_to_collection.id, name: d.belongs_to_collection.name,
@@ -149,7 +190,10 @@ async function cacheTmdbPath(rel) {
 async function lookupShow(title, year) {
   let res = await tmdb('/search/tv', { query: title, first_air_date_year: year });
   if (!res.results.length && year) res = await tmdb('/search/tv', { query: title });
-  if (res.results.length) return showDetails(res.results[0].id, year);
+  // The best fit by name and year; TMDB's own first pick only when nothing fits better
+  const rated = res.results.slice(0, 10).map((r, i) => ({ r, i, s: match.score({ title, year }, { title: r.name, original_title: r.original_name, year: yearOf(r.first_air_date), votes: r.vote_count }, null) }));
+  const best = rated.filter(x => match.convincing(x.s)).sort((a, b) => b.s.points - a.s.points || a.i - b.i)[0];
+  if (best || res.results.length) return showDetails((best ? best.r : res.results[0]).id, year);
   return lookupShowHarder(title, year);
 }
 
@@ -202,7 +246,14 @@ async function lookupShowHarder(title, year) {
 }
 
 async function search(kind, query) {
-  const res = await tmdb(kind === 'show' ? '/search/tv' : '/search/movie', { query, include_adult: 'false' });
+  // "Damaged 2024" finds nothing on TMDB, "Damaged" from 2024 does
+  const dated = String(query).match(/^(.+?)[\s(]+((?:19|20)\d{2})\)?$/);
+  const endpoint = kind === 'show' ? '/search/tv' : '/search/movie';
+  let res = await tmdb(endpoint, { query, include_adult: 'false' });
+  if (dated) {
+    const more = await tmdb(endpoint, { query: dated[1], [kind === 'show' ? 'first_air_date_year' : 'primary_release_year']: dated[2], include_adult: 'false' });
+    res = { results: [...more.results, ...res.results.filter(r => !more.results.some(m => m.id === r.id))] };
+  }
   const card = media => r => ({
     tmdb_id: r.id,
     media,
@@ -233,7 +284,7 @@ async function showDetails(id, year) {
     genres: (d.genres || []).map(g => g.name).join(', '),
     certification: cert,
     level: levelFor(cert),
-    poster: await cacheImage(d.poster_path, 'w500'),
+    poster: await posterFor('tv', d),
     backdrop: await cacheImage(d.backdrop_path, 'w1280'),
     people: extractPeople({ cast: (d.aggregate_credits?.cast || []).map(c => ({ ...c, character: c.roles?.[0]?.character })) }, d.created_by || [], 'creator'),
     trailer: pickTrailer(d.videos),
@@ -296,4 +347,4 @@ async function trending() {
   }));
 }
 
-module.exports = { showFromMovie, seasonList, seasonEpisodes, findByImdb, images, externalIds, searchMulti, trending, cacheImage, cacheTmdbPath, lookupMovie, lookupShow, lookupEpisode, movieDetails, showDetails, search, cacheLocalImage, testKey, apiKey, levelFor, LEVEL_NAMES, IMG_DIR, clearSeasonCache };
+module.exports = { showFromMovie, seasonList, seasonEpisodes, findByImdb, images, externalIds, searchMulti, trending, cacheImage, cacheTmdbPath, identifyMovie, rateMovie, lookupShow, lookupEpisode, movieDetails, showDetails, search, cacheLocalImage, testKey, apiKey, levelFor, LEVEL_NAMES, IMG_DIR, clearSeasonCache };

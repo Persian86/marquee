@@ -9,7 +9,9 @@ const parse = require('./parse');
 const tmdb = require('./tmdb');
 const { readExif, dateFromName } = require('./exif');
 const nfo = require('./nfo');
+const match = require('./match');
 
+const MATCH_VERSION = 1; // bump to check every film's match again (hand-picked matches are left alone)
 const META_VERSION = 2; // bump to re-fetch matched titles (v2 added cast, collections, trailers)
 const AUDIO_EXT = new Set(['.mp3', '.m4a', '.m4b', '.aac', '.flac', '.ogg', '.oga', '.opus', '.wav', '.wma', '.alac', '.aiff', '.aif', '.ape', '.wv']);
 const PHOTO_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp', '.tif', '.tiff']);
@@ -311,13 +313,7 @@ async function scanLibrary(lib) {
     if (lib.type === 'movie') {
       const dir = path.dirname(file);
       const ownFolder = dir !== lib.path && perDir[dir] <= 2;
-      const source = ownFolder ? path.basename(dir) : path.basename(file);
-      let { title, year } = parse.parseTitleYear(source);
-      if (ownFolder && !year) {
-        // Folder has no year: trust a file name that does ("Extra Copies/Big.Buck.Bunny.2008.mp4")
-        const fromFile = parse.parseTitleYear(path.basename(file));
-        if (fromFile.year) ({ title, year } = fromFile);
-      }
+      const { title, year } = parse.movieName(file, ownFolder && perDir[dir] === 2 ? 'shared' : ownFolder);
       // Every copy is kept: different editions (Director's Cut…) and qualities (4K/1080p) become choices on the movie page
       const edition = parse.parseEdition(path.basename(file)) || (ownFolder ? parse.parseEdition(path.basename(dir)) : null);
       insertItem({ library_id: lib.id, type: 'movie', folder_key: rel, title, sort_title: parse.sortTitle(title), year, edition, path: file, ...probeCols, added_at: now() });
@@ -438,23 +434,77 @@ function grabFrame(file, at, width = 480) {
   });
 }
 
+/** The folder a film sits in is only a clue to its name when the folder is the film's own. counts = films per folder. */
+function filmsPerFolder() {
+  const counts = new Map();
+  for (const m of db.prepare("SELECT path FROM items WHERE type = 'movie' AND path IS NOT NULL").iterate()) counts.set(path.dirname(m.path), (counts.get(path.dirname(m.path)) || 0) + 1);
+  return counts;
+}
+function filmReadings(file, libPath, counts) {
+  const dir = path.dirname(file), n = counts.get(dir) || 1;
+  return parse.movieReadings(file, dir === libPath || n > 2 ? false : n === 2 ? 'shared' : true);
+}
+
+/**
+ * Which film is this file, and does the one it has now still stand? Returns its details, or null for no match.
+ * A film that already has a match only moves to another one that is clearly better.
+ */
+async function matchFilm(item, counts, local = {}) {
+  const readings = filmReadings(item.path, item.lib_path, counts);
+  // One disc of several is shorter than the film, so its length says nothing
+  const minutes = item.duration && !/\b(?:cd|dis[ck])[ ._-]?\d\b/i.test(path.basename(item.path)) ? item.duration / 60 : null;
+  const stamp = by => db.prepare('UPDATE items SET match_version = ?, matched_by = ? WHERE id = ?').run(MATCH_VERSION, by, item.id);
+  if (!item.tmdb_id) {
+    const hit = readings.length ? await tmdb.identifyMovie(readings, minutes) : null;
+    stamp(hit ? 'auto' : null);
+    return hit ? hit.meta() : null;
+  }
+  const settled = item.matched_by === 'manual' || item.matched_by === 'id' || item.match_version >= MATCH_VERSION || !readings.length
+    || (item.locked || '').includes('"title"') || match.looksRight(readings, item);
+  if (settled) {
+    if (item.match_version < MATCH_VERSION) stamp(item.matched_by || 'auto');
+    return item.metadata_done === 2 && item.meta_version >= META_VERSION && item.poster ? null : tmdb.movieDetails(item.tmdb_id, item.year);
+  }
+  const current = await tmdb.rateMovie(item.tmdb_id, readings, minutes);
+  const hit = await tmdb.identifyMovie(readings, minutes);
+  const better = hit && hit.id !== item.tmdb_id && hit.score.points > current.points + 8
+    && !(current.run === 'good' && hit.score.run !== 'good' && hit.score.run !== 'ok'); // the length fits: likely picked by hand
+  if (!better) { stamp('auto'); return current.meta(); }
+  const meta = await hit.meta();
+  // The old film's details go completely, so nothing of it (like its age rating) stays behind
+  let locked = [];
+  try { locked = JSON.parse(item.locked || '[]'); } catch {}
+  const wipe = ['overview', 'tagline', 'vote', 'runtime', 'genres', 'certification', 'level', 'poster', 'backdrop', 'trailer', 'imdb_id', 'collection_id']
+    .filter(c => !locked.includes(c) && !local[c] && !(c === 'level' && locked.includes('certification')));
+  db.prepare(`UPDATE items SET ${wipe.map(c => c + ' = NULL').join(', ')} WHERE id = ?`).run(item.id);
+  db.prepare(`INSERT INTO match_changes (item_id, at, old_tmdb_id, old_title, old_year, new_tmdb_id, new_title, new_year, file) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(item_id) DO UPDATE SET at = excluded.at, new_tmdb_id = excluded.new_tmdb_id, new_title = excluded.new_title, new_year = excluded.new_year`)
+    .run(item.id, now(), item.tmdb_id, item.title, item.year, hit.id, meta.title, meta.year ?? null, path.basename(item.path));
+  stamp('auto');
+  console.log(`Better match: "${path.basename(item.path)}" was ${item.title} (${item.year}), now ${meta.title} (${meta.year})`);
+  return meta;
+}
+
 // Shows still without a poster are looked up again now and then (a download may have failed, or the
 // lookup may have improved), but not on every scan
 const posterRetry = new Map();
 const POSTER_RETRY_MS = 6 * 60 * 60 * 1000;
+const UNMATCHED_RETRY_MS = 24 * 60 * 60 * 1000;
 
 async function fetchMetadata() {
   const hasKey = !!tmdb.apiKey();
   // metadata_done: 0 = never tried, 1 = local only (no key at the time), 2 = done
   const pending = db.prepare(`SELECT i.*, l.path AS lib_path FROM items i JOIN libraries l ON l.id = i.library_id
     WHERE i.type IN ('movie','show','episode','home') AND (i.metadata_done < ?
-      OR (? AND i.type IN ('movie','show') AND i.tmdb_id IS NOT NULL AND i.meta_version < ${META_VERSION}))
-    ORDER BY CASE i.type WHEN 'show' THEN 0 WHEN 'movie' THEN 1 ELSE 2 END, i.id`).all(hasKey ? 2 : 1, hasKey ? 1 : 0);
+      OR (? AND i.type IN ('movie','show') AND i.tmdb_id IS NOT NULL AND i.meta_version < ${META_VERSION})
+      OR (? AND i.type = 'movie' AND i.match_version < ${MATCH_VERSION}))
+    ORDER BY CASE i.type WHEN 'show' THEN 0 WHEN 'movie' THEN 1 ELSE 2 END, i.id`).all(hasKey ? 2 : 1, hasKey ? 1 : 0, hasKey ? 1 : 0);
+  const counts = filmsPerFolder();
   if (hasKey) {
     const seen = new Set(pending.map(p => p.id));
     const bare = db.prepare(`SELECT i.*, l.path AS lib_path FROM items i JOIN libraries l ON l.id = i.library_id
-      WHERE i.type = 'show' AND i.poster IS NULL AND i.metadata_done = 2`).all()
-      .filter(i => !seen.has(i.id) && Date.now() - (posterRetry.get(i.id) || 0) > POSTER_RETRY_MS);
+      WHERE i.type IN ('movie','show') AND i.poster IS NULL AND i.metadata_done = 2`).all()
+      .filter(i => !seen.has(i.id) && Date.now() - (posterRetry.get(i.id) || 0) > (i.type === 'movie' && !i.tmdb_id ? UNMATCHED_RETRY_MS : POSTER_RETRY_MS));
     for (const i of bare) posterRetry.set(i.id, Date.now());
     pending.unshift(...bare);
   }
@@ -499,15 +549,25 @@ async function fetchMetadata() {
     // .nfo files (Kodi/Jellyfin style) can pin the exact match and supply your own details
     const n = item.type === 'movie' ? nfo.forMovie(item.path) : item.type === 'show' && !item.folder_key.startsWith('~') ? nfo.forShow(path.join(item.lib_path, item.folder_key))
       : item.type === 'episode' ? nfo.forEpisode(item.path) : null;
-    let tmdbId = item.tmdb_id || n?.tmdb_id || null;
+    const named = item.type === 'movie' ? parse.filmIds(path.basename(item.path), path.basename(path.dirname(item.path))) : {};
+    let tmdbId = item.tmdb_id || n?.tmdb_id || named.tmdb_id || null;
 
     let done = 1;
     if (hasKey) {
       try {
         let meta = null;
-        if (!tmdbId && n?.imdb_id && ['movie', 'show'].includes(item.type)) tmdbId = await tmdb.findByImdb(n.imdb_id, item.type);
-        // Already matched (possibly fixed by hand) — refresh by id, don't search again
-        if (item.type === 'movie') meta = tmdbId ? await tmdb.movieDetails(tmdbId, item.year) : await tmdb.lookupMovie(item.title, item.year);
+        const imdbId = n?.imdb_id || named.imdb_id;
+        if (!tmdbId && imdbId && ['movie', 'show'].includes(item.type)) tmdbId = await tmdb.findByImdb(imdbId, item.type);
+        if (item.type === 'movie') {
+          if (tmdbId && !item.tmdb_id) {
+            meta = await tmdb.movieDetails(tmdbId, item.year); // the name or .nfo says exactly which film it is
+            db.prepare("UPDATE items SET matched_by = 'id', match_version = ? WHERE id = ?").run(MATCH_VERSION, item.id);
+          } else meta = await matchFilm(item, counts, local);
+          if (!meta && !item.tmdb_id) {
+            const tidy = parse.movieName(item.path, item.lib_path !== path.dirname(item.path) && (counts.get(path.dirname(item.path)) || 1) === 1);
+            applyMeta(item.id, tidy);
+          }
+        }
         else if (item.type === 'show') meta = tmdbId ? await tmdb.showDetails(tmdbId, item.year) : await tmdb.lookupShow(item.title, item.year);
         if (item.type === 'show' && !meta) {
           // Nothing matched: at least show a tidy name ("… (2007–2012) (" → "…")
@@ -577,8 +637,8 @@ async function scanAll() {
 }
 
 function refreshMetadata(itemId) {
-  if (itemId) db.prepare('UPDATE items SET metadata_done = 0 WHERE id = ? OR parent_id = ?').run(itemId, itemId);
-  else db.prepare("UPDATE items SET metadata_done = 0 WHERE type IN ('movie','show','episode')").run();
+  if (itemId) db.prepare('UPDATE items SET metadata_done = 0, match_version = 0 WHERE id = ? OR parent_id = ?').run(itemId, itemId);
+  else db.prepare("UPDATE items SET metadata_done = 0, match_version = 0 WHERE type IN ('movie','show','episode')").run();
   tmdb.clearSeasonCache();
   scanAll();
 }
@@ -598,4 +658,4 @@ function groupAllShows() {
   return { libraries: libs.length, merged };
 }
 
-module.exports = { scanAll, status, probe, refreshMetadata, applyMeta, grabFrame, onScanComplete, groupAllShows, META_VERSION };
+module.exports = { filmsPerFolder, filmReadings, MATCH_VERSION, scanAll, status, probe, refreshMetadata, applyMeta, grabFrame, onScanComplete, groupAllShows, META_VERSION };

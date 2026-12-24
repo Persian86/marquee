@@ -17,6 +17,7 @@ const alerts = require('../features/alerts');
 const trickplay = require('../features/trickplay');
 const requestsF = require('../features/requests');
 const crypto = require('crypto');
+const health = require('../features/health');
 
 const { now, wrap } = C;
 const r = express.Router();
@@ -323,6 +324,21 @@ r.get('/match/:id', wrap(async (req, res) => {
   if (!tmdb.apiKey()) return res.status(400).json({ error: 'Add a TMDB API key in Settings first' });
   res.json(await tmdb.search(item.type, String(req.query.q || item.title)));
 }));
+// What the file itself says it is, to start the search from (the title on screen may be the wrong film's)
+r.get('/match/:id/file', (req, res) => {
+  const item = db.prepare('SELECT i.*, l.path AS lib_path FROM items i JOIN libraries l ON l.id = i.library_id WHERE i.id = ?').get(req.params.id);
+  if (!item || item.type !== 'movie') return res.status(404).json({ error: 'Not found' });
+  const best = scanner.filmReadings(item.path, item.lib_path, scanner.filmsPerFolder());
+  const pick = best.find(x => x.year) || best[0];
+  res.json({ file: path.basename(item.path), minutes: item.duration ? Math.round(item.duration / 60) : null, guess: pick ? pick.title + (pick.year ? ` ${pick.year}` : '') : item.title });
+});
+r.post('/rematch', (req, res) => {
+  db.prepare("UPDATE items SET match_version = 0 WHERE type = 'movie'").run();
+  db.prepare("UPDATE items SET metadata_done = 0 WHERE type = 'movie' AND tmdb_id IS NULL").run();
+  scanner.scanAll();
+  res.json({ ok: true });
+});
+r.delete('/match-changes', (req, res) => { db.prepare('DELETE FROM match_changes').run(); health.invalidate(); res.json({ ok: true }); });
 r.post('/match/:id', wrap(async (req, res) => {
   const item = db.prepare('SELECT * FROM items WHERE id = ?').get(req.params.id);
   if (!item || !['movie', 'show'].includes(item.type)) return res.status(404).json({ error: 'Not found' });
@@ -331,8 +347,19 @@ r.post('/match/:id', wrap(async (req, res) => {
   const viaMovie = item.type === 'show' && req.body.media === 'movie';
   const meta = item.type === 'movie' ? await tmdb.movieDetails(req.body.tmdbId, item.year)
     : viaMovie ? await tmdb.showFromMovie(req.body.tmdbId, item.year) : await tmdb.showDetails(req.body.tmdbId, item.year);
-  db.prepare(`UPDATE items SET poster = NULL, backdrop = NULL, certification = NULL, level = NULL, collection_id = NULL, trailer = NULL${viaMovie ? ', tmdb_id = NULL' : ''} WHERE id = ?`).run(item.id);
+  // Clear the old film's details, except the ones you've edited or chosen yourself
+  const mine = new Set(JSON.parse(item.locked || '[]'));
+  const wipe = ['poster', 'backdrop', 'certification', 'level', 'collection_id', 'trailer', 'tagline', 'overview', 'runtime', 'imdb_id', ...(viaMovie ? ['tmdb_id'] : [])]
+    .filter(c => viaMovie || !(mine.has(c) || (c === 'level' && mine.has('certification'))));
+  db.prepare(`UPDATE items SET ${wipe.map(c => c + ' = NULL').join(', ')} WHERE id = ?`).run(item.id);
+  if (viaMovie) db.prepare('UPDATE items SET locked = ? WHERE id = ?').run(JSON.stringify([...mine].filter(c => !['poster', 'backdrop', 'title', 'overview'].includes(c))), item.id);
   scanner.applyMeta(item.id, meta);
+  if (item.type === 'movie') {
+    // Picked by hand: scans leave it alone from now on
+    db.prepare("UPDATE items SET matched_by = 'manual', match_version = ? WHERE id = ?").run(scanner.MATCH_VERSION, item.id);
+    db.prepare('DELETE FROM match_changes WHERE item_id = ?').run(item.id);
+  }
+  health.invalidate();
   if (viaMovie) {
     const locked = new Set(JSON.parse(db.prepare('SELECT locked FROM items WHERE id = ?').get(item.id).locked || '[]'));
     for (const c of ['poster', 'backdrop', 'title', 'overview']) locked.add(c);
