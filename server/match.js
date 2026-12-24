@@ -6,11 +6,11 @@
 // convincing fit. No match (and a line in Library health) is better than the wrong poster.
 const parse = require('./parse');
 
-const NUMBERS = { ii: '2', iii: '3', iv: '4', vi: '6', vii: '7', viii: '8', ix: '9', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10' };
+const NUMBERS = { ii: '2', iii: '3', iv: '4', vi: '6', vii: '7', viii: '8', ix: '9', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10', mr: 'mister', dr: 'doctor' };
 const SMALL = new Set(['the', 'a', 'an', 'and', 'of', 'in', 'to', 'on', 'for', 'with', 'at', 'part', 'movie', 'film']);
 
 function words(s) {
-  return String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+  return String(s || '').toLowerCase().replace(/¢/g, 'c').replace(/\$/g, 's').normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
     .replace(/['’‘`´]/g, '').replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean)
     .map(w => NUMBERS[w] || w);
 }
@@ -98,8 +98,8 @@ function convincing(s) {
   if (s.loose && s.run !== 'good' && s.run !== 'ok') return false;
   if (s.run === 'bad') return s.sim >= 0.96 && s.gap === 0;       // same name and year; the file may be cut short, or a long edition
   const yearOk = s.gap != null && s.gap <= 1;
-  if (s.sim >= 0.8 && yearOk) return true;
-  if (s.sim >= 0.8 && s.gap == null) return s.run !== 'off' || s.sim >= 0.96;
+  if (s.sim >= 0.84 && yearOk) return true;
+  if (s.sim >= 0.84 && s.gap == null) return s.run !== 'off' || s.sim >= 0.96;
   if (s.sim >= 0.9) return s.run === 'good' || s.run === 'ok';    // the year in the file name is wrong ("The Dark Knight (2026)")
   return s.sim >= 0.6 && yearOk && s.run === 'good';
 }
@@ -150,13 +150,19 @@ async function findMovie(readings, minutes, api) {
   }
   if (weak) return weak;
   // Nothing: probably a spelling mistake, which TMDB's search doesn't forgive. Search without one word at a time.
-  const main = readings[0];
-  const parts = main ? main.title.split(/\s+/) : [];
-  if (parts.length >= 3) {
+  // Try the whole name and the name inside brackets ("05 Rankin-Bass (Santa Clause is Comin' to Town)").
+  const sure = readings.filter(r => !r.loose && r.title.split(/\s+/).length >= 3);
+  const tries = [...new Set([sure[0], sure.slice(1).sort((a, b) => a.title.length - b.title.length)[0]])].filter(Boolean);
+  for (const r of tries) {
+    const parts = r.title.split(/\s+/);
+    // "It was the Best Birthday Ever" / "It Was My Best Birthday Ever": little words are the likeliest slip
+    const big = parts.filter(w => !SMALL.has(w.toLowerCase()));
+    if (big.length >= 2 && big.length < parts.length) await ask(big.join(' '), r.year);
     const order = [parts.length - 1, 0, ...parts.map((_, i) => i).slice(1, -1).sort((a, b) => parts[b].length - parts[a].length)].slice(0, 5);
-    for (const i of order) await ask(parts.filter((_, j) => j !== i).join(' '), main.year);
-    if (main.year) for (const i of order.slice(0, 2)) await ask(parts.filter((_, j) => j !== i).join(' '));
-    return settle(5);
+    for (const i of order) await ask(parts.filter((_, j) => j !== i).join(' '), r.year);
+    if (r.year) for (const i of order.slice(0, 2)) await ask(parts.filter((_, j) => j !== i).join(' '));
+    const hit = await settle(4);
+    if (hit) return hit;
   }
   return null;
 }

@@ -89,6 +89,8 @@ test('names are compared the way a person would', () => {
   assert.ok(match.similarity('The Christmas Chronicles 2', 'The Christmas Chronicles: Part Two') > 0.9);
   assert.ok(match.similarity('Max', 'Mad Max: Fury Road') < 0.5);
   assert.ok(match.similarity('Cars', 'Cars 3') <= 0.6);
+  assert.ok(match.similarity('Richie Rich', 'Ri¢hie Ri¢h') === 1);
+  assert.ok(match.similarity('Mr Magoos Christmas Carol', "Mister Magoo's Christmas Carol") === 1);
 });
 
 const NEW = [ // file, minutes, expected id
