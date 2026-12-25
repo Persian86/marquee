@@ -1,0 +1,108 @@
+/* Marquee on a TV. Loaded everywhere, but every rule needs the TV layout to be on, so phones and computers never change. */
+body.tv-layout { --ring: #fff; --tv: clamp(17px, 1.3vw, 25px); font-size: var(--tv); scrollbar-width: none; }
+body.tv-layout::-webkit-scrollbar { display: none; }
+
+/* The menu scrolls away with the page, so Up always means "the row above" and nothing is redrawn while scrolling */
+.tv-layout .topbar, .tv-layout .topbar.solid { position: absolute; background: none; box-shadow: none; transition: none; gap: 1.6em; padding-top: calc(var(--safe-t) + 1.5em); padding-bottom: 1em; }
+.tv-layout .logo { font-size: .9em; }
+.tv-layout .nav-links { gap: .3em; padding: 6px; }
+.tv-layout .nav-links a { font-size: 1em; padding: .5em 1.1em; }
+.tv-layout .nav-links a.active { background: rgba(255, 255, 255, .14); }
+.tv-layout .icon-btn { width: 2.6em; height: 2.6em; }
+.tv-layout .icon-btn svg { width: 1.4em; height: 1.4em; }
+.tv-layout .topbar .avatar { width: 2.2em !important; height: 2.2em !important; }
+.tv-layout .page { padding-top: calc(var(--safe-t) + 6.2em); }
+.tv-layout .page-title { font-size: 2.2em; margin-bottom: .5em; }
+.tv-layout main { padding-bottom: calc(4em + var(--safe-b)); }
+
+body.tv-layout *, body.tv-layout *::before, body.tv-layout *::after { transition: none !important; }
+
+/* One clear "you are here": a white ring and a lift */
+body.tv-nav.tv-layout :focus { outline: 4px solid var(--ring) !important; outline-offset: 3px; }
+body.tv-nav.tv-layout .page-title:focus, body.tv-nav.tv-layout .card:focus { outline: none !important; }
+body.tv-nav.tv-layout .card:focus { z-index: 2; }
+body.tv-nav.tv-layout .card:focus .poster, body.tv-nav.tv-layout .card:focus .thumb, body.tv-nav.tv-layout .card:focus .face { outline: 5px solid var(--ring); outline-offset: 0; transform: scale(1.07); transition: none; }
+body.tv-nav.tv-layout .switch input:focus + span { outline: 4px solid var(--ring); outline-offset: 3px; }
+.tv-nav.tv-layout .topbar a:focus, .tv-nav.tv-layout .chip:focus, .tv-nav.tv-layout .select:focus, .tv-nav.tv-layout .btn:focus { background-color: #fff; color: #14110d; }
+
+/* Posters */
+.tv-layout .grid { grid-template-columns: repeat(auto-fill, minmax(clamp(150px, 11.6vw, 230px), 1fr)); gap: 1.7em 1.4em; }
+.tv-layout .grid.wide { grid-template-columns: repeat(auto-fill, minmax(clamp(250px, 21vw, 420px), 1fr)); }
+.tv-layout .poster, .tv-layout .thumb { box-shadow: none; }
+.tv-layout .card .cap { font-size: .95em; margin-top: .75em; color: var(--muted); }
+.tv-layout .card .sub { font-size: .8em; }
+.tv-layout .card:focus .cap { color: var(--text); }
+.tv-layout .thumb .play-ico { backdrop-filter: none; -webkit-backdrop-filter: none; }
+.tv-layout .grid.tv-wall { display: block; position: relative; }
+.tv-line { position: absolute; left: 0; right: 0; display: grid; gap: 0 1.4em; contain: layout style; }
+
+/* Rows */
+.tv-layout .row { margin-top: 1.7em; }
+.tv-layout .row-head { margin-bottom: .3em; }
+.tv-layout .row-head h2, .tv-layout .sub-h { font-size: 1.3em; }
+.tv-layout .row-head a { font-size: .9em; padding: .3em .9em; border-radius: 99px; }
+.tv-layout .scroller { gap: 1.3em; scroll-snap-type: none; padding-top: 1.1em; padding-bottom: 1.1em; }
+.tv-layout .scroller.posters { grid-auto-columns: clamp(150px, 11.6vw, 230px); }
+.tv-layout .scroller.wide { grid-auto-columns: clamp(250px, 21vw, 420px); }
+.tv-layout .hero { height: 74vh; min-height: 0; }
+.tv-layout .hero h1, .tv-layout .detail-head h1 { font-size: 3em; }
+.tv-layout .hero-info { max-width: 34em; }
+.tv-layout .hero p { max-width: 32em; }
+.tv-layout .hero-dots { display: none; }
+.tv-layout .detail-body { max-width: 62em; }
+
+/* Filters: one line */
+.tv-layout .toolbar { gap: .7em; margin-bottom: 1.6em; flex-wrap: nowrap; }
+.tv-layout .chip, .tv-layout .select { height: 2.5em; font-size: .92em; padding: 0 1.15em; display: inline-flex; align-items: center; }
+.tv-layout .select { padding-right: 2.4em; }
+.tv-layout .count { font-size: .9em; }
+.tv-layout .btn { height: 2.7em; font-size: 1em; padding: 0 1.4em; }
+.tv-layout .btn.small { height: 2.4em; font-size: .9em; }
+.tv-layout .btn.round { width: 2.7em; padding: 0; }
+
+/* Settings: a list you read down, not a wall of tiles */
+.tv-layout .page.settings { max-width: none; margin: 0; padding-left: max(var(--gutter), calc(50vw - 30em)); padding-right: max(var(--gutter), calc(50vw - 30em)); }
+.tv-layout .settings-menu > .hint, .tv-layout .settings-menu > .field { display: none; }
+.tv-layout .settings-grid { grid-template-columns: minmax(0, 1fr); gap: .5em; }
+.tv-layout .settings-tile { display: grid; grid-template-columns: 3.4em minmax(0, 1fr); column-gap: 1.1em; align-items: center; align-content: center; min-height: 5em; padding: .7em 1.2em; text-align: left; background: var(--bg-2); border: 0; border-radius: .9em; }
+.tv-layout .settings-tile > span:first-child { grid-row: 1 / 3; }
+.tv-layout .settings-tile .tile-icon { width: 3.2em; height: 3.2em; }
+.tv-layout .settings-tile-title { font-size: 1.1em; align-self: end; }
+.tv-layout .settings-tile-description { font-size: .85em; align-self: start; -webkit-line-clamp: 1; }
+.tv-nav.tv-layout .settings-tile:focus { background: #f4f1ec; color: #14110d; outline: none !important; }
+.tv-nav.tv-layout .settings-tile:focus .settings-tile-description { color: #5b5449; }
+.tv-layout .settings .panel { padding: 1em 1.6em; border: 0; }
+.tv-layout .panel h2 { font-size: 1.25em; }
+.tv-layout .panel .hint, .tv-layout .list-item .s, .tv-layout .field label { font-size: .85em; line-height: 1.45; }
+.tv-layout .list-item { min-height: 4.2em; padding: .8em 0; gap: 1.2em; }
+.tv-layout .input { height: 2.7em; font-size: 1em; }
+.tv-layout .switch { width: 62px; height: 36px; }
+.tv-layout .switch span::before { width: 30px; height: 30px; }
+.tv-layout .switch input:checked + span::before { transform: translateX(26px); }
+.tv-layout .back-link { font-size: .95em; }
+.tv-layout .stat b { font-size: 1.5em; }
+.tv-layout .stat span, .tv-layout .pill, .tv-layout .code { font-size: .8em; }
+
+/* Windows */
+.tv-layout .modal { max-width: 34em; padding: 1.8em; animation: none; }
+.tv-layout .modal.wide { max-width: 62em; padding: 0; }
+.tv-layout .modal-wrap { animation: none; }
+.tv-layout .modal h2 { font-size: 1.35em; }
+.tv-options { display: grid; gap: .35em; }
+.tv-options button { display: flex; align-items: center; justify-content: space-between; min-height: 3em; padding: .4em 1.1em; border-radius: .7em; text-align: left; }
+.tv-options button.on { background: rgba(255, 255, 255, .1); font-weight: 700; }
+.tv-options svg { width: 1.3em; height: 1.3em; }
+.tv-nav.tv-layout .tv-options button:focus { background: #fff; color: #14110d; outline: none !important; }
+
+/* Film and show pages: readable from the couch, and clear of the menu */
+.tv-layout .meta, .tv-layout .detail-head .tagline { font-size: .95em; }
+.tv-layout .overview, .tv-layout .hero p { font-size: 1.05em; line-height: 1.5; }
+.tv-layout .genres a, .tv-layout .facts, .tv-layout .coll-link { font-size: .9em; }
+.tv-layout .detail-head { padding-top: calc(var(--safe-t) + 6.5em); gap: 2em; }
+.tv-layout .detail-head .poster { width: 13em; }
+.tv-layout .ep, .tv-layout .ep p, .tv-layout .seasons { font-size: .95em; }
+.tv-layout main > .holiday-banner:nth-child(2) { margin-top: 2em; }
+.tv-layout .holiday-banner { padding: 1em 1.2em; }
+.tv-layout .hb-text b { font-size: 1.1em; }
+.tv-layout .hb-text span { font-size: .9em; }
+.tv-layout .tiles.small .tile { justify-content: flex-start; gap: 1em; min-height: 3.6em; }

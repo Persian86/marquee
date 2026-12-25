@@ -8,6 +8,7 @@
   const FOCUSABLE = 'a[href], button:not([disabled]), select:not([disabled]), input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), [tabindex="0"]';
   const visible = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
   function move(dir) {
+    if (TvNav.on()) return TvNav.move(dir);
     const scope = document.querySelector('.modal-wrap .modal') || document.querySelector('.lightbox') || document;
     const all = [...scope.querySelectorAll(FOCUSABLE)].filter(visible);
     const cur = document.activeElement && all.includes(document.activeElement) ? document.activeElement : null;
@@ -38,6 +39,7 @@
     const map = { ArrowRight: 'right', ArrowLeft: 'left', ArrowDown: 'down', ArrowUp: 'up' };
     const toggle = t.tagName === 'INPUT' && /^(checkbox|radio|button|submit|file|color)$/.test(t.type);
     const typing = (t.tagName === 'INPUT' && !toggle) || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT';
+    if (e.key === 'Enter' && t.tagName === 'SELECT' && TvNav.on()) { e.preventDefault(); return TvNav.choose(t); }
     if (typing) {
       // Preserve text editing and native select controls — but a TV remote only has arrows, so it must be able to
       // step off them again: up/down leaves a one-line box, any arrow leaves a drop-down (OK opens it).
@@ -51,7 +53,7 @@
       move(map[e.key]);
     } else if (e.key === 'Backspace' || e.key === 'GoBack' || e.key === 'BrowserBack') {
       const m = document.querySelector('.modal-wrap');
-      if (m) m.click(); else history.back();
+      if (m) m.click(); else { TvNav.leaving(); history.back(); }
       e.preventDefault();
     }
   });

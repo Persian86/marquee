@@ -60,6 +60,7 @@ app.get('/img/tmdb/:size/:file', core.auth, C.wrap(async (req, res) => {
   if (!name) return res.status(404).end();
   res.set('Cache-Control', 'private, max-age=2592000, immutable').sendFile(path.join(tmdb.IMG_DIR, name));
 }));
+app.get('/img/:name', core.auth, require('./features/smallart'));
 app.use('/img', core.auth, express.static(tmdb.IMG_DIR, { maxAge: '30d', immutable: true }));
 
 // The Android app, for easy installs on Fire TV / Android TV with the Downloader app: put marquee.apk in the config folder

@@ -111,6 +111,7 @@ function fallbackArt(title, sub) {
 // Drawing thousands of posters at once makes phones crawl, so grids start with a screenful and add more as you scroll.
 function growGrid(grid, items, render, first = 90, step = 120) {
   if (!grid) return;
+  if (TvNav.on()) return TvNav.wall(grid, items, render);
   let shown = Math.min(first, items.length);
   grid.innerHTML = items.slice(0, shown).map(render).join('');
   if (shown >= items.length) return;
@@ -129,6 +130,8 @@ function growGrid(grid, items, render, first = 90, step = 120) {
 }
 
 // ---------- cards ----------
+// A TV shows posters about 220 dots wide but was sent 500: ask for ones that fit, so a wall of them scrolls smoothly
+const posterArt = (src, w = 300) => (/^\/img\/[a-f0-9]+\.jpg$/.test(src) && TvLayout.on() ? `${src}?w=${w}` : src);
 function posterCard(item) {
   if (item.type === 'home') return wideCard(item);
   const watched = item.progress?.watched || (item.type === 'show' && item.episodeCount && item.unwatched === 0);
@@ -136,7 +139,7 @@ function posterCard(item) {
   const badge = item.type === 'show' && item.unwatched > 0 ? `<span class="badge">${item.unwatched}</span>` : watched ? `<span class="badge done">${ICON.check}</span>` : '';
   const sub = item.character ? item.character : item.type === 'show' ? (item.seasonCount ? `${item.seasonCount} season${item.seasonCount === 1 ? '' : 's'}` : `${item.episodeCount || 0} episodes`) : item.year || '';
   return `<a class="card" href="#/item/${item.id}">
-    <div class="poster">${item.poster ? `<img src="${item.poster}" alt="" loading="lazy">` : fallbackArt(item.title, item.year)}${badge}${pct ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ''}</div>
+    <div class="poster">${item.poster ? `<img src="${posterArt(item.poster)}" alt="" loading="lazy" decoding="async">` : fallbackArt(item.title, item.year)}${badge}${pct ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ''}</div>
     <div class="cap">${esc(item.title)}</div>
     <div class="sub">${esc(sub)}</div>
   </a>`;
@@ -149,7 +152,7 @@ function wideCard(item) {
     : item.type === 'home' ? [fmtDate(item.takenAt), item.duration && fmtTime(item.duration)].filter(Boolean).join(' · ')
     : (item.progress?.duration && pct ? `${fmtTime(item.progress.duration - item.progress.position)} left` : item.year || '');
   return `<a class="card" href="#/play/${item.id}">
-    <div class="thumb">${img ? `<img src="${img}" alt="" loading="lazy">` : fallbackArt(title)}
+    <div class="thumb">${img ? `<img src="${posterArt(img, 480)}" alt="" loading="lazy">` : fallbackArt(title)}
       <span class="play-ico">${ICON.play}</span>${pct ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ''}</div>
     <div class="cap">${esc(title)}</div><div class="sub">${esc(sub)}</div>
   </a>`;
