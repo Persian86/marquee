@@ -8,7 +8,7 @@ const TvLayout = (() => {
   const SIZES = { small: ['Small', 1600], medium: ['Medium', 1280], large: ['Large', 1120], xlarge: ['Extra large', 960] };
   const EDGES = { none: ['None', 0], small: ['Small', 16], medium: ['Medium', 32], large: ['Large', 48] };
   const MODES = { auto: ['Automatic'], tv: ['TV'], standard: ['Standard'] };
-  const isTv = /MarqueeTV/.test(navigator.userAgent);
+  const isTv = /MarqueeTV|Web0S/.test(navigator.userAgent);
   const canResize = /Android/.test(navigator.userAgent) && Math.max(screen.width, screen.height) >= 720;
   const meta = document.querySelector('meta[name="viewport"]');
   const original = meta?.content;

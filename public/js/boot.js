@@ -3,7 +3,7 @@
 
 // Arrow keys move between buttons/cards like a TV app; OK/Enter selects; Back goes back.
 (() => {
-  const tv = /MarqueeTV/.test(navigator.userAgent);
+  const tv = /MarqueeTV|Web0S/.test(navigator.userAgent);
   if (tv) document.body.classList.add('tv-nav');
   const FOCUSABLE = 'a[href], button:not([disabled]), select:not([disabled]), input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), [tabindex="0"]';
   const visible = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
