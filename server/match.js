@@ -82,19 +82,23 @@ const RUNTIME_POINTS = { good: 22, ok: 10, off: -12, bad: -40 };
 /** Score one candidate against one reading of the file name. */
 function score(reading, film, minutes) {
   const names = [film.title, film.original_title].filter(Boolean);
-  let sim = Math.max(0, ...names.map(n => similarity(reading.title, n)));
-  for (const n of film.altTitles || []) sim = Math.max(sim, similarity(reading.title, n) * 0.96);
+  let sim = Math.max(0, ...names.map(n => similarity(reading.title, n))), alt = false;
+  for (const n of film.altTitles || []) { const v = similarity(reading.title, n) * 0.96; if (v > sim) { sim = v; alt = true; } }
   const gap = reading.year && film.year ? Math.abs(reading.year - film.year) : null;
   const run = runtimeFit(minutes, film.runtime);
   let points = sim * 60;
   points += gap == null ? 0 : gap === 0 ? 25 : gap === 1 ? 17 : gap === 2 ? 0 : -15;
   points += run ? RUNTIME_POINTS[run] : 0;
   points += Math.min(6, Math.log10(1 + (film.votes || 0)) * 1.6); // equally good? then the film people have heard of
-  return { points, sim, gap, run, loose: !!reading.loose };
+  // A few-minute short never is the feature-length file with the same name
+  const short = !!(film.runtime && film.runtime <= 15 && minutes >= 45);
+  return { points: points - (short ? 40 : 0), sim, gap, run, alt, short, loose: !!reading.loose };
 }
 
 /** Is that good enough to put its poster on the file? */
 function convincing(s) {
+  if (s.short) return false;
+  if (s.alt && s.gap > 3) return false;                          // another film's other title, from another time
   if (s.loose && s.run !== 'good' && s.run !== 'ok') return false;
   if (s.run === 'bad') return s.sim >= 0.96 && s.gap === 0;       // same name and year; the file may be cut short, or a long edition
   const yearOk = s.gap != null && s.gap <= 1;
@@ -131,7 +135,10 @@ async function findMovie(readings, minutes, api) {
   const settle = async budget => {
     for (let i = 0; i < budget; i++) {
       const list = ranked();
-      const next = list.slice(0, 4).find(x => !looked.has(x.film.id) && (x === list[0] || !convincing(list[0].s) || x.s.points > list[0].s.points - 24));
+      const top = list[0], solid = top && looked.has(top.film.id) && convincing(top.s) && top.s.sim >= 0.96 && (top.s.gap || 0) <= 1 && top.s.run !== 'off' && top.s.run !== 'bad';
+      const next = list.slice(0, 4).find(x => !looked.has(x.film.id) && (x === top || !convincing(top.s) || x.s.points > top.s.points - 24))
+        // TMDB also finds films by their other titles ("Leap!" is listed as "Ballerina"): look at its own first picks too
+        || (solid ? null : list.filter(x => x.film.rank < 4 && !looked.has(x.film.id)).sort((a, b) => a.film.rank - b.film.rank)[0]);
       if (!next) break;
       if (looked.has(list[0].film.id) && convincing(list[0].s) && ['good', null].includes(list[0].s.run) && list[0].s.sim >= 0.96 && list[0].s.gap === 0) break;
       looked.set(next.film.id, await api.details(next.film.id));
@@ -144,13 +151,26 @@ async function findMovie(readings, minutes, api) {
   for (const r of readings) {
     if (r.year) await ask(r.title, r.year);
     await ask(r.title);
-    const hit = await settle(5);
-    if (hit && hit.score.run !== 'off' && hit.score.run !== 'bad') return hit;
+    let hit = await settle(6);
+    const fine = h => h && h.score.run !== 'off' && h.score.run !== 'bad' && (h.score.gap || 0) <= 1;
+    if (!fine(hit) && r.year && !r.loose) {
+      // Released in one country before the other: the year is often one out
+      await ask(r.title, r.year + 1); await ask(r.title, r.year - 1);
+      hit = await settle(4) || hit;
+    }
+    if (fine(hit)) return hit;
     weak = hit || weak;
   }
   if (weak) return weak;
   // Nothing: probably a spelling mistake, which TMDB's search doesn't forgive. Search without one word at a time.
   // Try the whole name and the name inside brackets ("05 Rankin-Bass (Santa Clause is Comin' to Town)").
+  // "Transformer 3 (2011)": look for the series in that year, the number is usually one of its other titles
+  const numbered = readings.find(r => r.year && !r.loose && /^.{4,}\s\d$/.test(r.title));
+  if (numbered) {
+    await ask(numbered.title.slice(0, -2), numbered.year);
+    const hit = await settle(4);
+    if (hit) return hit;
+  }
   const sure = readings.filter(r => !r.loose && r.title.split(/\s+/).length >= 3);
   const tries = [...new Set([sure[0], sure.slice(1).sort((a, b) => a.title.length - b.title.length)[0]])].filter(Boolean);
   for (const r of tries) {
@@ -176,4 +196,9 @@ function looksRight(readings, item) {
   });
 }
 
-module.exports = { similarity, runtimeFit, score, convincing, findMovie, looksRight, words };
+/** Is a film clearly not this file: another name or time, and another length? */
+function contradicts(s) {
+  return !convincing(s) && (s.run === 'bad' || s.short) && (s.sim < 0.8 || s.gap >= 2);
+}
+
+module.exports = { contradicts, similarity, runtimeFit, score, convincing, findMovie, looksRight, words };

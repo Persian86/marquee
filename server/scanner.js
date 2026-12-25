@@ -11,7 +11,7 @@ const { readExif, dateFromName } = require('./exif');
 const nfo = require('./nfo');
 const match = require('./match');
 
-const MATCH_VERSION = 1; // bump to check every film's match again (hand-picked matches are left alone)
+const MATCH_VERSION = 2; // bump to check every film's match again (hand-picked matches are left alone)
 const META_VERSION = 2; // bump to re-fetch matched titles (v2 added cast, collections, trailers)
 const AUDIO_EXT = new Set(['.mp3', '.m4a', '.m4b', '.aac', '.flac', '.ogg', '.oga', '.opus', '.wav', '.wma', '.alac', '.aiff', '.aif', '.ape', '.wv']);
 const PHOTO_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp', '.tif', '.tiff']);
@@ -465,12 +465,19 @@ async function matchFilm(item, counts, local = {}) {
     if (item.match_version < MATCH_VERSION) stamp(item.matched_by || 'auto');
     return item.metadata_done === 2 && item.meta_version >= META_VERSION && item.poster ? null : tmdb.movieDetails(item.tmdb_id, item.year);
   }
-  const current = await tmdb.rateMovie(item.tmdb_id, readings, minutes);
+  let current;
+  try { current = await tmdb.rateMovie(item.tmdb_id, readings, minutes); } catch (e) {
+    if (!/TMDB 404/.test(e.message)) throw e;
+    current = { points: 0, gone: true };                       // TMDB has deleted that entry
+  }
   const hit = await tmdb.identifyMovie(readings, minutes);
   const better = hit && hit.id !== item.tmdb_id && hit.score.points > current.points + 8
     && !(current.run === 'good' && hit.score.run !== 'good' && hit.score.run !== 'ok'); // the length fits: likely picked by hand
-  if (!better) { stamp('auto'); return current.meta(); }
-  const meta = await hit.meta();
+  // Nothing better, but this is clearly wrong (or an earlier check's choice that no longer holds up): no poster beats a wrong one
+  const ours = !!db.prepare('SELECT 1 FROM match_changes WHERE item_id = ? AND new_tmdb_id = ?').get(item.id, item.tmdb_id);
+  const drop = !better && !current.gone && (match.contradicts(current) || (ours && !current.convincing));
+  if (!better && !drop) { stamp('auto'); return current.gone ? null : current.meta(); }
+  const meta = drop ? {} : await hit.meta();
   // The old film's details go completely, so nothing of it (like its age rating) stays behind
   let locked = [];
   try { locked = JSON.parse(item.locked || '[]'); } catch {}
@@ -479,7 +486,15 @@ async function matchFilm(item, counts, local = {}) {
   db.prepare(`UPDATE items SET ${wipe.map(c => c + ' = NULL').join(', ')} WHERE id = ?`).run(item.id);
   db.prepare(`INSERT INTO match_changes (item_id, at, old_tmdb_id, old_title, old_year, new_tmdb_id, new_title, new_year, file) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(item_id) DO UPDATE SET at = excluded.at, new_tmdb_id = excluded.new_tmdb_id, new_title = excluded.new_title, new_year = excluded.new_year`)
-    .run(item.id, now(), item.tmdb_id, item.title, item.year, hit.id, meta.title, meta.year ?? null, path.basename(item.path));
+    .run(item.id, now(), item.tmdb_id, item.title, item.year, drop ? null : hit.id, meta.title ?? null, meta.year ?? null, path.basename(item.path));
+  if (drop) {
+    db.prepare('UPDATE items SET tmdb_id = NULL WHERE id = ?').run(item.id);
+    db.prepare('DELETE FROM credits WHERE item_id = ?').run(item.id);
+    item.tmdb_id = null;                                       // so the name from the file is shown
+    stamp(null);
+    console.log(`Not a match after all: "${path.basename(item.path)}" was ${item.title} (${item.year})`);
+    return null;
+  }
   stamp('auto');
   console.log(`Better match: "${path.basename(item.path)}" was ${item.title} (${item.year}), now ${meta.title} (${meta.year})`);
   return meta;
@@ -514,6 +529,7 @@ async function fetchMetadata() {
 
   for (const item of pending) {
     status.done++;
+    if (hasKey && (item.type === 'movie' || item.type === 'show')) posterRetry.set(item.id, Date.now());
     if (item.type === 'home') {
       if (!item.still) {
         const frame = await grabFrame(item.path, Math.min(5, (item.duration || 10) * 0.2));

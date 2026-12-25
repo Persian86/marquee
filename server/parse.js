@@ -270,7 +270,7 @@ function movieReadings(file, ownFolder) {
   const lists = fromDir.length && ownFolder !== 'shared' && (dy || !fy) ? [fromDir, fromFile] : [fromFile, fromDir];
   const out = [];
   const add = r => { if (!out.some(x => x.title.toLowerCase() === r.title.toLowerCase() && x.year === r.year)) out.push(r); };
-  const lend = (l, y) => l.map(r => (r.year || yearIn(l) || !y ? r : { ...r, year: y }));
+  const lend = (l, y) => l.map(r => (r.year || yearIn(l) || !y ? r : { ...r, year: y, lent: true }));
   const [first, second] = [lend(lists[0], fy || dy), lend(lists[1], fy || dy)];
   if (first[0]) add(first[0]);
   if (second[0]) add(second[0]);
@@ -280,7 +280,7 @@ function movieReadings(file, ownFolder) {
 /** The name to show for a film that isn't matched (yet). */
 function movieName(file, ownFolder) {
   const list = movieReadings(file, ownFolder);
-  return list.find(r => r.year) || list[0] || { title: clean(path.basename(file, path.extname(file))), year: null };
+  return list.find(r => r.year && !r.lent) || list[0] || { title: clean(path.basename(file, path.extname(file))), year: null };
 }
 
 module.exports = { movieReadings, movieName, readFilmName, filmIds, searchTitle, showFromPath, showKey, stripSeason, parseEdition, isVideo, isSample, parseTitleYear, parseEpisode, episodeTitleFromName, sortTitle, VIDEO_EXT };
