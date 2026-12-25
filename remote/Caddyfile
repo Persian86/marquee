@@ -1,0 +1,27 @@
+# Marquee's front door for watching away from home, on your own web address.
+# The address and its certificate are looked after through your Cloudflare account, but films go straight from your
+# house to your phone. They don't pass through Cloudflare, because its free plan doesn't allow video.
+{
+	# Keep the web address pointing at your home, even when your internet provider changes your number
+	dynamic_dns {
+		provider cloudflare {env.CF_API_TOKEN}
+		domains {
+			{$DOMAIN} {$NAME:movies}
+		}
+		versions ipv4
+		check_interval 5m
+		ttl 5m
+	}
+}
+
+{$NAME:movies}.{$DOMAIN} {
+	tls {
+		dns cloudflare {env.CF_API_TOKEN}
+		resolvers 1.1.1.1
+	}
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy {$MARQUEE:192.168.80.45:8420} {
+		# Watch parties and remote control need messages passed on straight away
+		flush_interval -1
+	}
+}

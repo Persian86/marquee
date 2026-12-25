@@ -73,7 +73,35 @@ Your profiles, history and settings are kept: they live in `/volume1/AppData/mar
 4. **Family profiles:** tap **Add profile** for each person. For Zoey, turn on **Kids profile** and pick a rating limit (e.g. *Up to PG*). Kids profiles only see titles at or below that rating. To show everything in a library regardless of rating (e.g. a "Kids" folder), edit that library and turn on **Kids safe**. Music, photos and home videos are kids-safe by default.
 5. If a title matched the wrong movie, open it, tap **⋯** → **Fix match**.
 
-## 6. Watching away from home (Tailscale)
+## 6. Watching away from home
+
+There are two ways. Pick one:
+
+| | Your own web address | Tailscale |
+|---|---|---|
+| On phones | Nothing to install, works alongside AdGuard | Tailscale app, which can't run at the same time as AdGuard |
+| On the router | One port opened | Nothing |
+| Who can reach the sign-in page | Anyone on the internet, so PINs matter | Only your own devices |
+
+### Your own web address (uses your Cloudflare domain)
+
+Gives you `https://movies.ghostai.jp.net`. Cloudflare looks after the address and the certificate, but films go **straight from your house to your phone**. Don't put Marquee behind the Cloudflare Tunnel that Ghost uses: Cloudflare's free plan doesn't allow video through it, and it could limit the account Ghost depends on.
+
+**First, check your internet allows it.** Compare the WAN/internet address on your router's status page with the one at <https://1.1.1.1/help>. If they differ, your provider shares one address between customers (CGNAT). Ask them for a public address, or use Tailscale.
+
+1. **PINs:** give every profile that will be used away from home a PIN (Settings → Family profiles), and make the admin one 6–8 digits. Profiles without a PIN aren't offered to anyone outside.
+2. **Cloudflare token:** Cloudflare → My Profile → API Tokens → Create Token → *Edit zone DNS* template, for `ghostai.jp.net` only. Check it has **Zone → DNS → Edit** and **Zone → Zone → Read**. Keep it private: it goes only in step 4, never in GitHub or a chat.
+3. **Let Fygo download it:** after GitHub has run **Build Marquee remote access** once, make the `marquee-remote` package public (Packages → marquee-remote → Package settings → Change visibility). There's nothing secret in it.
+4. **On Fygo:** make a new Compose project from `remote/docker-compose.yml`, and give it an environment variable `CF_API_TOKEN` with your token.
+5. **Router:** forward **outside TCP port 443 → 192.168.80.45 port 8443**. Forward only that one, never 8420 or the Fygo dashboard. Give the Fygo box a fixed address on the router if it doesn't have one.
+6. **In Cloudflare's DNS page**, check that `movies` has a **grey** cloud (DNS only). Orange would send films through Cloudflare.
+7. Turn Wi-Fi off on your phone and open `https://movies.ghostai.jp.net`. If it works, save that address in **Settings → Server addresses → Away-from-home address**.
+
+Share links work on this address too: save it in **Settings → Share links**, and you don't need Tailscale Funnel.
+
+To switch it all off, stop the `marquee-remote` container and remove the router rule. Home viewing isn't affected.
+
+### Tailscale
 
 Tailscale creates a private network between your devices. Nothing is exposed to the internet, and you don't need to change your router.
 

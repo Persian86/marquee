@@ -1,0 +1,17 @@
+name: marquee-remote
+services:
+  marquee-remote:
+    image: ghcr.io/persian86/marquee-remote:latest
+    container_name: marquee-remote
+    restart: unless-stopped
+    ports:
+      - "8443:443"      # on the router, send outside port 443 to this box's port 8443
+    environment:
+      DOMAIN: ghostai.jp.net
+      NAME: movies      # gives https://movies.ghostai.jp.net
+      MARQUEE: 192.168.80.45:8420
+      CF_API_TOKEN: ${CF_API_TOKEN:?Paste your Cloudflare token into this project's .env}
+    volumes:
+      - data:/data      # keeps the certificate between restarts
+volumes:
+  data:

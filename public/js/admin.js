@@ -41,7 +41,7 @@ function settingsTiles(root) {
   const personal = root.querySelector(':scope > .panel');
   const groups = [
     ['Your profile', 'Switch profiles, downloads and your year in Marquee', ICON.user, ['switch', '#/downloads', '#/wrapped']],
-    ['Playback', 'Streaming quality, cinema mode, theme songs and intro skipping', ICON.play, ['qpref', 'cinema', 'themes', 'autoskip', 'nativePlayer']],
+    ['Playback', 'Streaming quality, cinema mode, theme songs and intro skipping', ICON.play, ['qpref', 'cinema', 'level', 'themes', 'autoskip', 'nativePlayer']],
     ['Appearance', 'Holiday decorations on this device', ICON.star, ['holFx']],
     ['This device', 'Device name, notifications, addresses and app updates', ICON.tv, ['devName', 'push', 'appServer']],
     ['Subtitle preferences', 'Automatic subtitles and your preferred language', ICON.film, ['autoSubs']],
@@ -92,7 +92,7 @@ function settingsTiles(root) {
     root.parentElement.classList.toggle('settings-hub', !section);
     all.forEach(item => { item.node.hidden = item !== active; });
     root.querySelectorAll('[data-settings-overview]').forEach(node => { node.hidden = !!section; });
-    menu.querySelector('.settings-grid').innerHTML = all.map(item => '<a class="tile settings-tile" href="#/settings/' + item.key + '" data-search="' + esc(item.title.toLowerCase() + ' ' + item.description.toLowerCase()) + '"><span aria-hidden="true">' + item.icon + '</span><span class="settings-tile-title">' + esc(item.title) + '</span><span class="settings-tile-description">' + esc(item.description) + '</span></a>').join('');
+    menu.querySelector('.settings-grid').innerHTML = all.map(item => '<a class="tile settings-tile" href="#/settings/' + item.key + '" data-search="' + esc(item.title.toLowerCase() + ' ' + item.description.toLowerCase()) + '"><span aria-hidden="true">' + tileIcon(TILES.forTitle(item.title)) + '</span><span class="settings-tile-title">' + esc(item.title) + '</span><span class="settings-tile-description">' + esc(item.description) + '</span></a>').join('');
     filter();
     notice.hidden = !section || !!active;
     notice.textContent = extras && !extras.children.length ? 'Loading this setting…' : 'This setting is unavailable for your profile. Choose another from All settings.';
@@ -122,6 +122,8 @@ ROUTES.settings = async () => {
         ${window.MarqueeNative?.openVideo && window.MarqueeNative.isTv?.() ? `<div class="list-item"><div class="grow"><div class="t">Native TV player (preview)</div><div class="s">Play compatible originals with Android's video player. Videos needing conversion, watch parties and cinema mode use the standard player.</div></div><label class="switch"><input type="checkbox" id="nativePlayer" ${store.get('mq_native_player', false) ? 'checked' : ''}><span></span></label></div>` : ''}
         <div class="list-item"><div class="grow"><div class="t">Cinema mode</div><div class="s">A couple of trailers from your library before a movie, like at the pictures</div></div>
           <label class="switch"><input type="checkbox" id="cinema" ${me.cinemaMode ? 'checked' : ''}><span></span></label></div>
+        <div class="list-item"><div class="grow"><div class="t">Even out music volume</div><div class="s">Turns loud albums down to match the rest, for songs tagged with ReplayGain (on this device; not on iPhone)</div></div>
+          <label class="switch"><input type="checkbox" id="level" ${store.get('mq_level', true) ? 'checked' : ''}><span></span></label></div>
         <div class="list-item"><div class="grow"><div class="t">Theme songs</div><div class="s">Play a show's theme quietly when you open it</div></div>
           <label class="switch"><input type="checkbox" id="themes" ${me.themeMusic !== false ? 'checked' : ''}><span></span></label></div>
         ${me.guest ? '' : `<div class="list-item"><div class="grow"><div class="t">Signed-in devices</div><div class="s">See every phone, TV and browser signed in, and sign any out</div></div><a class="btn small" href="#/devices">Open</a></div>`}
@@ -148,6 +150,7 @@ ROUTES.settings = async () => {
     $('#qpref').onchange = e => { store.set('mq_quality', e.target.value); toast('Saved for this device'); };
     if ($('#nativePlayer')) $('#nativePlayer').onchange = e => { store.set('mq_native_player', e.target.checked); toast('Saved for this TV'); };
     $('#cinema').onchange = async e => { await api('/api/me', { method: 'PATCH', body: { cinemaMode: e.target.checked } }); me.cinemaMode = e.target.checked; toast(e.target.checked ? 'Trailers before movies' : 'Cinema mode off'); };
+    $('#level').onchange = e => { store.set('mq_level', e.target.checked); toast('Saved — starts with the next song'); };
     $('#themes').onchange = async e => { await api('/api/me', { method: 'PATCH', body: { themeMusic: e.target.checked } }); me.themeMusic = e.target.checked; if (!e.target.checked) ThemeMusic.stop(); toast('Saved'); };
     $('#holFx').onchange = e => { Holiday.setFx(e.target.checked); toast(e.target.checked ? 'Decorations on' : 'Decorations off'); };
     $('#autoskip').onchange = async e => { await api('/api/me', { method: 'PATCH', body: { autoSkipIntro: e.target.checked } }); me.autoSkipIntro = e.target.checked; };
@@ -330,9 +333,9 @@ function adminPanels(o) {
       <h2>Server addresses</h2><p class="hint">The Marquee apps use the home address on your Wi-Fi and switch to the away address by themselves when you're out. Marquee fills these in the first time you open it at each address.</p>
       <form id="lanF" class="field"><label>Home address — on your Wi-Fi (also needed for Chromecast)</label>
         <div class="btn-row" style="flex-wrap:nowrap"><input class="input" name="u" value="${esc(set.lanUrl)}" placeholder="http://192.168.1.50:8420"><button class="btn">Save</button></div></form>
-      <form id="remF" class="field"><label>Away-from-home address — your Tailscale address</label>
-        <div class="btn-row" style="flex-wrap:nowrap"><input class="input" name="u" value="${esc(set.remoteUrl || '')}" placeholder="http://100.101.102.103:8420 or https://fygoos.your-name.ts.net"><button class="btn">Save</button></div>
-        <p class="hint" style="margin:6px 0 0">Find it in the Tailscale app: tap your FygoOS NAS and copy its 100.x.x.x address, then add :8420. If you set up Tailscale so your home address works everywhere (a “subnet route”), leave this empty.</p></form>
+      <form id="remF" class="field"><label>Away-from-home address — your own web address, or Tailscale</label>
+        <div class="btn-row" style="flex-wrap:nowrap"><input class="input" name="u" value="${esc(set.remoteUrl || '')}" placeholder="https://movies.your-domain.net or http://100.101.102.103:8420"><button class="btn">Save</button></div>
+        <p class="hint" style="margin:6px 0 0">With your own web address nothing needs installing on phones (see “Your own web address” in the setup guide). For Tailscale, tap your FygoOS NAS in its app and copy the 100.x.x.x address, then add :8420. If you set up Tailscale so your home address works everywhere (a “subnet route”), leave this empty.</p></form>
     </div>
 
     <div class="panel">
@@ -356,7 +359,7 @@ function adminPanels(o) {
       <div class="facts" style="margin-top:4px">
         <b>Transcoding</b><span>${o.transcoding.hwaccel === 'none' ? 'Software (CPU)' : `Intel/AMD GPU (${esc(o.transcoding.hwaccel)})${o.transcoding.hwAvailable === false ? ' — <span style="color:#ff9a87">not working, using CPU</span>' : ''}`}</span>
         <b>Live streams</b><span>${o.transcoding.activeStreams}</span>
-        <b>Away from home</b><span>Install Tailscale on the server and your devices, then open Marquee at your server’s Tailscale name. See the setup guide.</span>
+        <b>Away from home</b><span>${set.remoteUrl ? esc(set.remoteUrl) : 'Not set up — use your own web address, or Tailscale. See the setup guide.'}</span>
       </div>
     </div>`;
 }

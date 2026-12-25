@@ -46,6 +46,7 @@ r.get('/status', (req, res) => {
 
 r.post('/setup', (req, res) => {
   if (db.prepare('SELECT COUNT(*) AS n FROM profiles').get().n > 0) return res.status(400).json({ error: 'Already set up' });
+  if (C.isOutside(req)) return res.status(403).json({ error: 'Set Marquee up at home first' });
   const { name, pin } = req.body || {};
   if (!name || !String(name).trim()) return res.status(400).json({ error: 'Name required' });
   if (!pin || !/^\d{4,8}$/.test(String(pin))) return res.status(400).json({ error: 'Admin PIN must be 4–8 digits' });
@@ -63,7 +64,9 @@ function cookieSession(req) {
 r.get('/profiles', (req, res) => {
   const sess = cookieSession(req);
   const rows = sess?.guest ? db.prepare('SELECT * FROM profiles WHERE id = ?').all(sess.profile_id) : db.prepare('SELECT * FROM profiles WHERE hidden = 0 ORDER BY is_admin DESC, id').all();
-  res.json(rows.map(p => {
+  // From the open internet, only profiles protected by a PIN are offered (children's names stay private)
+  const list = C.isOutside(req) && !sess ? rows.filter(p => p.pin_hash) : rows;
+  res.json(list.map(p => {
     const { id, name, color, hasPin, isKids } = C.publicProfile(p);
     return { id, name, color, hasPin, isKids };
   }));
@@ -77,6 +80,7 @@ r.post('/login', (req, res) => {
   const sess = cookieSession(req);
   if (sess?.guest && sess.profile_id !== p.id) return res.status(403).json({ error: 'This device was invited as a guest' });
   if (p.hidden && !sess?.guest) return res.status(404).json({ error: 'Profile not found' });
+  if (!p.pin_hash && C.isOutside(req) && !sess) return res.status(403).json({ error: `${p.name}'s profile needs a PIN before it can be used away from home` });
   const block = security.blocked(req, p.id);
   if (block) return res.status(429).json({ error: block });
   if (!C.checkPin(pin, p.pin_hash)) { security.failed(req, p); return res.status(401).json({ error: 'Wrong PIN' }); }
@@ -401,7 +405,7 @@ r.post('/progress', (req, res) => {
 });
 
 // ---------- playback ----------
-r.post('/play/:id', (req, res) => {
+r.post('/play/:id', (req, res, next) => {
   const p = req.profile;
   const row = getVisibleItem(p, req.params.id);
   if (!row || !row.path || !['movie', 'episode', 'home'].includes(row.type)) return res.status(404).json({ error: 'Not found' });
@@ -435,17 +439,21 @@ r.post('/play/:id', (req, res) => {
     creditsStart: row.credits_start || null,
   };
   const dev = String(deviceId).slice(0, 64);
-  let out;
-  if (decision.mode === 'direct') out = { ...base, mode: 'direct', url: `/api/stream/${row.id}`, start: 0 };
-  else if (decision.mode === 'version') out = { ...base, mode: 'direct', url: `/api/versions/${decision.version.id}/file`, start: 0, prepared: decision.version.quality };
-  else {
+  const send = out => {
+    out.playId = activity.startPlay({ profile: p, item: row, deviceId: dev, ua: req.headers['user-agent'], ip: req.ip, info: out });
+    res.json(out);
+  };
+  if (decision.mode === 'direct') return send({ ...base, mode: 'direct', url: `/api/stream/${row.id}`, start: 0 });
+  if (decision.mode === 'version') return send({ ...base, mode: 'direct', url: `/api/versions/${decision.version.id}/file`, start: 0, prepared: decision.version.quality });
+  const wanted = Math.max(0, +start || 0);
+  const begin = from => {
     for (const [id, s] of stream.sessions) if (s.deviceId === dev) stream.stopSession(id);
-    const s = stream.startSession(row, { quality, audioIndex: audioIndex | 0, start: Math.max(0, +start || 0), deviceId: dev, profileId: p.id,
-      copyVideo: decision.copyVideo, copyAudio: decision.copyAudio, burnSub: burn ? +burn.key.slice(4) : null, night: !!night });
-    out = { ...base, mode: 'hls', url: `/api/hls/${s.id}/index.m3u8`, sessionId: s.id, start: s.start, reason: decision.reason, transcoding: !decision.copyVideo, hw: !!s.hw };
-  }
-  out.playId = activity.startPlay({ profile: p, item: row, deviceId: dev, ua: req.headers['user-agent'], ip: req.ip, info: out });
-  res.json(out);
+    const s = stream.startSession(row, { quality, audioIndex: audioIndex | 0, start: from, deviceId: dev, profileId: p.id,
+      copyVideo: decision.copyVideo, copyAudio: decision.copyAudio, burnSub: burn ? +burn.key.slice(4) : null, night: !!night, surround: caps.surround === true });
+    send({ ...base, mode: 'hls', url: `/api/hls/${s.id}/index.m3u8`, sessionId: s.id, start: s.start, reason: decision.reason, transcoding: !decision.copyVideo, hw: !!s.hw });
+  };
+  if (decision.copyVideo && wanted > 0) return stream.keyframeBefore(row, wanted).then(begin).catch(next);
+  begin(wanted);
 });
 // Can this profile start item #id right now? (used before "Up next" so kids get a friendly goodbye instead)
 r.get('/screen-time', (req, res) => res.json(activity.check(req.profile, +req.query.itemId || null)));

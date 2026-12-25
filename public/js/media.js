@@ -16,6 +16,10 @@ const MiniPlayer = (() => {
   const other = () => players.find(p => p !== audio);
   const srcFor = (t, transcode) => t.src || `/api/audio/${t.id}${transcode ? '?transcode=1' : ''}`;
 
+  // Volume levelling: loud albums are turned down to match the rest (uses the ReplayGain tag in the file, if any).
+  // Only ever turns songs down, so nothing distorts. iPhones don't let a page change the volume, so it does nothing there.
+  const levelFor = t => (t?.kind === 'track' && t.gain < 0 && store.get('mq_level', true) ? 10 ** (t.gain / 20) : 1);
+
   function playAt(i, startAt) {
     if (i < 0 || i >= queue.length) return;
     const prev = audio;
@@ -28,6 +32,7 @@ const MiniPlayer = (() => {
     preloadedFor = -1;
     counted = false; lyrics = null;
     audio.playbackRate = spoken() ? speed : 1;
+    audio.volume = levelFor(t);
     const begin = startAt ?? t.start ?? 0;
     if (begin > 0) audio.addEventListener('loadedmetadata', () => { audio.currentTime = begin; }, { once: true });
     audio.play().catch(() => {});

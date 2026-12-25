@@ -40,7 +40,7 @@ svg { display: block; }
 }
 .topbar.solid { background: rgba(13, 11, 9, 0.94); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 1px 0 var(--line); }
 .logo { display: flex; align-items: center; gap: 9px; font-family: var(--display); font-weight: 800; letter-spacing: .14em; font-size: 15px; text-transform: uppercase; }
-.logo .mark { width: 26px; height: 26px; }
+.logo .mark { width: 34px; height: 34px; }
 .nav-links { display: none; gap: 4px; }
 .nav-links a { padding: 7px 14px; border-radius: 99px; color: var(--muted); font-weight: 600; font-size: 14px; }
 .nav-links a.active { color: var(--text); background: rgba(255, 255, 255, .08); }
@@ -368,6 +368,9 @@ a.chip { text-decoration: none; }
 
 /* tiles */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+/* app-style icon tiles (js/tiles.js) */
+.tile .tile-icon { width: 46px; height: 46px; }
+.tv-layout .tile .tile-icon { width: 60px; height: 60px; }
 .tiles.small { grid-template-columns: repeat(2, 1fr); margin-bottom: 18px; }
 .tile { display: flex; flex-direction: column; gap: 14px; padding: 18px; border-radius: 18px; background: var(--bg-2); border: 1px solid var(--line); font-weight: 650; min-height: 104px; justify-content: space-between; }
 .tile svg { width: 26px; height: 26px; color: var(--accent); }

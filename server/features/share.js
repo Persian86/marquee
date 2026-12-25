@@ -99,7 +99,7 @@ function router() {
     if (!f || !fs.existsSync(f)) return res.status(404).end();
     res.set('Cache-Control', 'public, max-age=86400').sendFile(f);
   }));
-  r.post('/s/:token/play', express.json({ limit: '10kb' }), (req, res) => {
+  r.post('/s/:token/play', express.json({ limit: '10kb' }), C.wrap(async (req, res) => {
     const x = load(req, res);
     if (!x) return;
     const { share: sh, item } = x;
@@ -118,10 +118,12 @@ function router() {
     const subs = stream.listSubtitles(item).filter(s => !s.burn).map(s => ({ key: s.key, label: s.label, lang: s.lang, url: `${base}/subs/${s.key}` }));
     if (decision.mode === 'direct') return res.json({ mode: 'direct', url: `${base}/file`, subs });
     if (decision.mode === 'version') return res.json({ mode: 'direct', url: `${base}/file?v=${decision.version.id}`, subs });
-    const s = stream.startSession(item, { quality, audioIndex: 0, start: Math.max(0, +req.body?.start || 0), deviceId: `share:${sh.token}`, profileId: sh.profile_id,
+    const wanted = Math.max(0, +req.body?.start || 0);
+    const from = decision.copyVideo ? await stream.keyframeBefore(item, wanted) : wanted;
+    const s = stream.startSession(item, { quality, audioIndex: 0, start: from, deviceId: `share:${sh.token}`, profileId: sh.profile_id,
       copyVideo: decision.copyVideo, copyAudio: decision.copyAudio, burnSub: null, night: false });
     res.json({ mode: 'hls', url: `${base}/hls/${s.id}/index.m3u8`, start: s.start, duration: item.duration, subs });
-  });
+  }));
   r.get('/s/:token/file', (req, res) => {
     const x = load(req, res);
     if (!x) return;
@@ -147,7 +149,7 @@ function router() {
 function startPublicServer(port) {
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', true);
+  app.set('trust proxy', C.TRUST_PROXY);
   app.use(router());
   app.get('/', (req, res) => res.status(404).send('Nothing here.'));
   app.use((req, res) => res.status(404).send('Not found'));

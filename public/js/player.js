@@ -3,10 +3,18 @@
 
 function qualityPref() { return PlaybackQuality.QUALITY; }
 
+let knownCaps = null;
 function deviceCaps() {
+  if (knownCaps) return knownCaps;
   const v = document.createElement('video');
   const can = t => !!v.canPlayType(t);
-  return {
+  // H.265 inside a stream needs its own check: hls.js feeds it through MediaSource, iPhones play it themselves
+  const inStream = t => { try { return window.Hls && Hls.isSupported() ? !!(window.ManagedMediaSource || window.MediaSource)?.isTypeSupported(t) : can(t); } catch { return false; } };
+  // Is a surround system (or HDMI receiver) connected? Browsers only say so through the audio engine.
+  let surround = false;
+  try { const A = window.AudioContext || window.webkitAudioContext; const c = new A(); surround = c.destination.maxChannelCount >= 6; c.close(); } catch {}
+  return knownCaps = {
+    surround, hevcHls: inStream('video/mp4; codecs="hvc1.1.6.L120.90"'), hevc10: inStream('video/mp4; codecs="hvc1.2.4.L120.90"'),
     h264: can('video/mp4; codecs="avc1.640028"'), hevc: can('video/mp4; codecs="hvc1.1.6.L120.90"'),
     vp9: can('video/webm; codecs="vp9"'), av1: can('video/mp4; codecs="av01.0.05M.08"'),
     ac3: can('audio/mp4; codecs="ac-3"'), eac3: can('audio/mp4; codecs="ec-3"'), mkv: false,
@@ -187,6 +195,8 @@ ROUTES.play = async id => {
       }
       if (seq !== S.loadingSeq || S.closed) return;
       S.info = info; S.mode = info.mode; S.offset = info.mode === 'direct' ? 0 : info.start;
+      // A passed-through stream starts on the keyframe before the spot we asked for; skip forward to the exact spot
+      const lead = info.mode === 'direct' ? 0 : Math.max(0, start - info.start);
       const badge = $('#pbadge');
       badge.classList.remove('hidden');
       badge.textContent = PlaybackQuality.label(info);
@@ -198,8 +208,9 @@ ROUTES.play = async id => {
         if (start > 0) video.currentTime = start;
       } else if (native || !window.Hls || !Hls.isSupported()) {
         video.src = info.url;
+        if (lead > 0.5) video.addEventListener('loadedmetadata', () => { if (seq === S.loadingSeq) video.currentTime = lead; }, { once: true });
       } else {
-        const hls = new Hls({ startPosition: 0, maxBufferLength: 40, maxMaxBufferLength: 120, backBufferLength: 120,
+        const hls = new Hls({ startPosition: lead, maxBufferLength: 60, maxMaxBufferLength: 180, backBufferLength: 120,
           manifestLoadingTimeOut: 60000, manifestLoadingMaxRetry: 2, fragLoadingTimeOut: 60000, levelLoadingTimeOut: 60000 });
         S.hls = hls;
         let mediaRecoveries = 0;

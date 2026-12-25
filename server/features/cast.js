@@ -61,8 +61,8 @@ function serveMedia(req, res) {
   const args = ['-v', 'error', '-nostdin'];
   if (t.s > 0) args.push('-ss', String(t.s));
   args.push('-i', item.path, '-map', '0:v:0', '-map', `0:a:${t.a || 0}?`, '-sn',
-    '-vf', `${PlaybackQuality.scaleFilter(item)},format=yuv420p`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22', '-maxrate', '10M', '-bufsize', '20M',
-    '-c:a', 'aac', '-ac', '2', '-b:a', '192k', '-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-f', 'mp4', 'pipe:1');
+    '-vf', `${PlaybackQuality.toneMap(item, stream.HAS_ZSCALE)}${PlaybackQuality.scaleFilter(item)},format=yuv420p`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22', '-maxrate', '10M', '-bufsize', '20M',
+    ...PlaybackQuality.audioArgs(item, { audioIndex: t.a || 0 }), '-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-f', 'mp4', 'pipe:1');
   res.set('Content-Type', 'video/mp4');
   const proc = spawn('ffmpeg', args, { stdio: ['ignore', 'pipe', 'ignore'] });
   proc.stdout.pipe(res);

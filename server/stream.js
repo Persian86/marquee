@@ -3,7 +3,7 @@ const fs = require('fs');
 const PlaybackQuality = require('../public/js/playback-quality');
 const path = require('path');
 const crypto = require('crypto');
-const { spawn, execFileSync } = require('child_process');
+const { spawn, execFile, execFileSync } = require('child_process');
 const { TRANSCODE_DIR, HWACCEL, VAAPI_DEVICE, MAX_TRANSCODES } = require('./config');
 
 // Clear out stream folders left from last run (keeps optimized copies)
@@ -23,6 +23,14 @@ const QUALITIES = {
 let HAS_ZSCALE = false;
 try { HAS_ZSCALE = /\bzscale\b/.test(execFileSync('ffmpeg', ['-hide_banner', '-filters'], { encoding: 'utf8' })); } catch {}
 const hwStatus = { mode: HWACCEL, ok: HWACCEL === 'none' ? null : fs.existsSync(VAAPI_DEVICE), failures: 0 };
+
+// A graphics-chip hiccup shouldn't mean slow conversion until the next restart: try it again after half an hour
+const HW_RETRY_MS = 30 * 60000;
+function hwUsable() {
+  if (HWACCEL === 'none') return false;
+  if (hwStatus.ok === false && hwStatus.failedAt && Date.now() - hwStatus.failedAt > HW_RETRY_MS) { hwStatus.ok = true; hwStatus.failures = 1; }
+  return hwStatus.ok !== false;
+}
 
 const sessions = new Map();
 
@@ -57,7 +65,10 @@ function decide(item, quality, caps, audioIndex, burnSub = null, readyVersion = 
   }
 
   // HLS. Copy the video stream when we can (almost free), otherwise re-encode.
-  const copyVideo = burnSub == null && vc === 'h264' && (p.pix_fmt || 'yuv420p') === 'yuv420p' && withinQuality && !p.hdr;
+  const copyH264 = vc === 'h264' && (p.pix_fmt || 'yuv420p') === 'yuv420p' && !p.hdr;
+  // H.265 films can be passed through untouched too, when the device says it can play them as a stream
+  const copyHevc = vc === 'hevc' && caps.hevcHls === true && hdrOk && (!/10/.test(p.pix_fmt || '') || caps.hevc10 === true);
+  const copyVideo = burnSub == null && withinQuality && (copyH264 || copyHevc);
   const copyAudio = ac === 'aac' && (audio?.channels || 2) <= 2;
   return { mode: 'hls', copyVideo, copyAudio, reason: burnSub != null ? 'subtitles' : !videoOk ? 'video' : !audioOk ? 'audio' : !containerOk ? 'container' : !withinQuality ? 'bandwidth' : !hdrOk ? 'hdr' : 'audio track' };
 }
@@ -73,6 +84,7 @@ function buildArgs(item, opts, useHw) {
   const p = itemProbe(item);
   const q = QUALITIES[opts.quality] || QUALITIES.original;
   const dir = opts.dir;
+  const fmp4 = !!opts.copyVideo && p.video_codec === 'hevc'; // H.265 has to travel in MP4 pieces, not TS
   const args = ['-hide_banner', '-v', 'error', '-nostdin'];
   const burn = opts.burnSub != null;
   const hw = useHw && HWACCEL === 'vaapi' && !opts.copyVideo && !burn && p.height > 0 && p.width > 0;
@@ -84,6 +96,7 @@ function buildArgs(item, opts, useHw) {
 
   if (opts.copyVideo) {
     args.push('-c:v', 'copy');
+    if (fmp4) args.push('-tag:v', 'hvc1');
   } else {
     const { w, h, scaled } = targetSize(p, q);
     const rate = q.bitrate || Math.max(4_000_000, Math.min(p.bitrate || 20_000_000, 40_000_000));
@@ -94,7 +107,8 @@ function buildArgs(item, opts, useHw) {
       args.push('-vf', filters.join(','), '-c:v', 'h264_vaapi', '-b:v', String(rate), '-maxrate', String(rate), '-bufsize', String(rate * 2));
     } else {
       const filters = [];
-      if (p.hdr && HAS_ZSCALE) filters.push('zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv');
+      const tone = PlaybackQuality.toneMap(item, HAS_ZSCALE);
+      if (tone) filters.push(tone.slice(0, -1));
       if (scaled || !p.height || !p.width) filters.push(PlaybackQuality.scaleFilter(item));
       filters.push('format=yuv420p');
       if (burn) {
@@ -107,19 +121,13 @@ function buildArgs(item, opts, useHw) {
     }
     args.push('-force_key_frames', 'expr:gte(t,n_forced*4)', '-sc_threshold', '0');
   }
-  if (opts.night) {
-    // Night mode: lift dialogue (centre channel) and squash loud bangs
-    const ch = (p.audio || [])[opts.audioIndex || 0]?.channels || 2;
-    const af = [];
-    if (ch >= 6) af.push('pan=stereo|FL=0.6*FC+0.4*FL+0.25*BL+0.25*SL|FR=0.6*FC+0.4*FR+0.25*BR+0.25*SR');
-    af.push('acompressor=threshold=0.06:ratio=6:attack=5:release=250:makeup=3', 'equalizer=f=2500:t=q:w=1:g=4', 'alimiter=limit=0.9');
-    args.push('-af', af.join(','), '-c:a', 'aac', '-ac', '2', '-b:a', '160k');
-  } else if (opts.copyAudio) args.push('-c:a', 'copy');
-  else args.push('-c:a', 'aac', '-ac', '2', '-b:a', '160k');
+  if (opts.copyAudio && !opts.night) args.push('-c:a', 'copy');
+  else args.push(...PlaybackQuality.audioArgs(item, { audioIndex: opts.audioIndex || 0, surround: !!opts.surround, night: !!opts.night }));
 
   args.push('-max_muxing_queue_size', '2048', '-f', 'hls', '-hls_time', '4', '-hls_list_size', '0',
     '-hls_playlist_type', 'event', '-hls_flags', 'independent_segments+temp_file',
-    '-hls_segment_filename', path.join(dir, 'seg%05d.ts'), '-start_number', '0', path.join(dir, 'index.m3u8'));
+    ...(fmp4 ? ['-hls_segment_type', 'fmp4', '-hls_fmp4_init_filename', 'init.mp4'] : []),
+    '-hls_segment_filename', path.join(dir, fmp4 ? 'seg%05d.m4s' : 'seg%05d.ts'), '-start_number', '0', path.join(dir, 'index.m3u8'));
   return { args, hw };
 }
 
@@ -137,7 +145,7 @@ function startSession(item, opts) {
   const s = { id, dir, item, opts: { ...opts, dir }, deviceId: opts.deviceId, profileId: opts.profileId, start: opts.start || 0,
     lastAccess: Date.now(), lastSegment: 0, paused: false, finished: false, error: null, proc: null };
   sessions.set(id, s);
-  launch(s, hwStatus.ok !== false && HWACCEL !== 'none');
+  launch(s, hwUsable());
   return s;
 }
 
@@ -164,7 +172,7 @@ function launch(s, useHw) {
     // Hardware path failed straight away — fall back to software for this and future streams
     if (hw && Date.now() - startedAt < 15000 && !fs.existsSync(path.join(s.dir, 'seg00001.ts'))) {
       hwStatus.failures++;
-      if (hwStatus.failures >= 2) hwStatus.ok = false;
+      if (hwStatus.failures >= 2) { hwStatus.ok = false; hwStatus.failedAt = Date.now(); }
       console.warn('Hardware transcode failed, falling back to software:', stderr.trim().split('\n').slice(-2).join(' '));
       for (const f of fs.readdirSync(s.dir)) fs.rmSync(path.join(s.dir, f), { force: true });
       return launch(s, false);
@@ -186,7 +194,7 @@ function stopSession(id) {
 }
 
 function countSegments(dir) {
-  try { return fs.readdirSync(dir).filter(f => f.endsWith('.ts')).length; } catch { return 0; }
+  try { return fs.readdirSync(dir).filter(f => /^seg\d+\.(ts|m4s)$/.test(f)).length; } catch { return 0; }
 }
 
 // Pause ffmpeg when it's far ahead of the viewer (saves CPU + disk), resume when they catch up; drop idle sessions
@@ -228,7 +236,14 @@ async function servePlaylist(req, res) {
 async function serveSegment(req, res) {
   const s = sessions.get(req.params.sid);
   if (!s) return res.status(404).end();
-  const m = req.params.seg.match(/^seg(\d{5})\.ts$/);
+  if (req.params.seg === 'init.mp4') {
+    s.lastAccess = Date.now();
+    const init = path.join(s.dir, 'init.mp4');
+    if (!await waitFor(() => fs.existsSync(init) || s.error, 30000) || !fs.existsSync(init)) return res.status(404).end();
+    res.set({ 'Content-Type': 'video/mp4', 'Cache-Control': 'no-store' });
+    return fs.createReadStream(init).pipe(res);
+  }
+  const m = req.params.seg.match(/^seg(\d{5})\.(ts|m4s)$/);
   if (!m) return res.status(400).end();
   const n = parseInt(m[1], 10);
   s.lastAccess = Date.now();
@@ -237,8 +252,28 @@ async function serveSegment(req, res) {
   const file = path.join(s.dir, req.params.seg);
   const ok = await waitFor(() => fs.existsSync(file) || s.error || (s.finished && !fs.existsSync(file) && 'gone'), 30000);
   if (!ok || ok === 'gone' || !fs.existsSync(file)) return res.status(404).end();
-  res.set({ 'Content-Type': 'video/mp2t', 'Cache-Control': 'no-store' });
+  res.set({ 'Content-Type': m[2] === 'm4s' ? 'video/iso.segment' : 'video/mp2t', 'Cache-Control': 'no-store' });
   fs.createReadStream(file).pipe(res);
+}
+
+/**
+ * When the picture is passed through untouched, a stream can only begin on one of the film's own keyframes, which may
+ * be several seconds before the spot asked for. Find that keyframe, so the player knows where the stream really
+ * starts — otherwise subtitles and the saved position are out by the difference.
+ */
+function keyframeBefore(item, at) {
+  if (!(at > 0)) return Promise.resolve(0);
+  return new Promise(resolve => {
+    execFile('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'packet=pts_time,flags:format=start_time', '-of', 'json',
+      '-read_intervals', `${at.toFixed(3)}%+#1`, item.path], { timeout: 6000, maxBuffer: 1024 * 1024 }, (err, out) => {
+      try {
+        const j = JSON.parse(out), pk = j.packets[0];
+        const t = +pk.pts_time - (+j.format?.start_time || 0);
+        if (!err && /K/.test(pk.flags) && Number.isFinite(t) && t <= at + 0.05 && at - t < 60) return resolve(Math.max(0, t));
+      } catch {}
+      resolve(at);
+    });
+  });
 }
 
 function sessionInfo(s) {
@@ -300,4 +335,4 @@ function audioTracks(item) {
   }));
 }
 
-module.exports = { sourceHeight: PlaybackQuality.sourceHeight, QUALITIES, decide, startSession, stopSession, sessions, servePlaylist, serveSegment, sessionInfo, listSubtitles, serveSubtitle, audioTracks, hwStatus, HAS_ZSCALE };
+module.exports = { sourceHeight: PlaybackQuality.sourceHeight, QUALITIES, decide, startSession, stopSession, sessions, servePlaylist, serveSegment, keyframeBefore, sessionInfo, listSubtitles, serveSubtitle, audioTracks, hwStatus, HAS_ZSCALE };

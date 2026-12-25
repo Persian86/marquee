@@ -61,7 +61,7 @@ const ICON = {
   podcast: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>',
   user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
 };
-const LOGO = '<svg class="mark" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#f0b429"/><path d="M11.5 9.5v13l11-6.5z" fill="#1a1203"/><g fill="#1a1203"><circle cx="5.5" cy="8" r="1.3"/><circle cx="5.5" cy="13.3" r="1.3"/><circle cx="5.5" cy="18.7" r="1.3"/><circle cx="5.5" cy="24" r="1.3"/><circle cx="26.5" cy="8" r="1.3"/><circle cx="26.5" cy="24" r="1.3"/></g></svg>';
+const LOGO = tileIcon('marquee').replace('class="tile-icon"', 'class="mark"');
 
 function toast(msg, ms = 2600) {
   const t = $('#toast');

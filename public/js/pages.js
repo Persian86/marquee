@@ -638,21 +638,21 @@ ROUTES.ask = async () => { go('#/more', true); setTimeout(askMarquee, 200); };
 ROUTES.more = async () => {
   const s = me.sections || {};
   const tiles = [
-    ['#/my-list', ICON.bookmark, 'My List'], ['#/collections', ICON.stack, 'Collections'],
-    s.requests && ['#/requests', ICON.plus, 'Request a movie or show'],
-    s.music && ['#/music', ICON.music, 'Music'], s.podcasts && ['#/podcasts', ICON.podcast, 'Podcasts'],
-    s.photos && ['#/photos', ICON.photo, 'Photos'], s.home && ['#/home-videos', ICON.camera, 'Home Videos'],
-    ['#/movienight', ICON.popcorn, 'Movie night'], s.photos && ['#/memories', ICON.photo, 'Memories'],
-    ['#/downloads', ICON.download, 'Downloads'], ['#/remote', ICON.cast, 'Remote control'], ['#/party', ICON.users, 'Join a watch party'],
-    ['#/ask', ICON.search, 'Ask Marquee'], !me.guest && ['#/shares', ICON.share, 'Shared links'],
-    ['#/wrapped', ICON.star || ICON.pulse, 'Your year'], ['#/notifications', ICON.bell, "What's new"],
-    me.isAdmin && ['#/activity', ICON.pulse, 'Activity'], ['#/settings', ICON.settings, 'Settings'],
+    ['#/my-list', 'bookmark', 'My List'], ['#/collections', 'stack', 'Collections'],
+    s.requests && ['#/requests', 'plus', 'Request a movie or show'],
+    s.music && ['#/music', 'music', 'Music'], s.podcasts && ['#/podcasts', 'podcast', 'Podcasts'],
+    s.photos && ['#/photos', 'photo', 'Photos'], s.home && ['#/home-videos', 'camera', 'Home Videos'],
+    ['#/movienight', 'ticket', 'Movie night'], s.photos && ['#/memories', 'heart', 'Memories'],
+    ['#/downloads', 'download', 'Downloads'], ['#/remote', 'remote', 'Remote control'], ['#/party', 'users', 'Join a watch party'],
+    ['#/ask', 'search', 'Ask Marquee'], !me.guest && ['#/shares', 'share', 'Shared links'],
+    ['#/wrapped', 'star', 'Your year'], ['#/notifications', 'bell', "What's new"],
+    me.isAdmin && ['#/activity', 'pulse', 'Activity'], ['#/settings', 'settings', 'Settings'],
   ].filter(Boolean)
     // Kids profiles can't open these, so don't show them (they used to bounce back to Home with no explanation)
     .filter(([h]) => !me.isKids || !KIDS_BLOCKED.includes(h.slice(2)));
-  if (me.isKids) tiles.push(['#/who', ICON.users, 'Switch profile']);
+  if (me.isKids) tiles.push(['#/who', 'user', 'Switch profile']);
   shell('more', `<div class="page"><h1 class="page-title">More</h1>
-    <div class="tiles">${tiles.map(([h, i, l]) => `<a class="tile" href="${h}">${i}<span>${l}</span></a>`).join('')}</div></div>`);
+    <div class="tiles">${tiles.map(([h, i, l]) => `<a class="tile app-tile" href="${h}">${tileIcon(i)}<span>${l}</span></a>`).join('')}</div></div>`);
 };
 
 // ---------- watch party join ----------

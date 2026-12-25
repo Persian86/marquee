@@ -61,7 +61,7 @@ function kick() {
   run(next, HWACCEL === 'vaapi' && fs.existsSync(VAAPI_DEVICE));
 }
 
-function run(v, useHw) {
+function run(v, useHw, plainColour = false) {
   const metadata = itemProbe(v);
   useHw = useHw && metadata.height > 0 && metadata.width > 0;
   const q = PRESETS[v.quality];
@@ -75,8 +75,8 @@ function run(v, useHw) {
   if (useHw) args.push('-hwaccel', 'vaapi', '-hwaccel_device', VAAPI_DEVICE, '-hwaccel_output_format', 'vaapi');
   args.push('-i', v.src, '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-dn', '-map_chapters', '-1');
   if (useHw) args.push('-vf', `${p.hdr ? 'tonemap_vaapi=format=nv12:t=bt709:m=bt709:p=bt709,' : ''}scale_vaapi=w=${w}:h=${Math.round(h / 2) * 2}:format=nv12`, '-c:v', 'h264_vaapi', '-b:v', String(q.bitrate), '-maxrate', String(q.bitrate * 1.5), '-bufsize', String(q.bitrate * 3));
-  else args.push('-vf', `${PlaybackQuality.scaleFilter(v, q.height)},format=yuv420p`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-maxrate', String(q.bitrate * 1.5), '-bufsize', String(q.bitrate * 3), '-profile:v', 'high', '-level:v', '4.1');
-  args.push('-c:a', 'aac', '-ac', '2', '-b:a', '160k', '-movflags', '+faststart', '-f', 'mp4', '-progress', 'pipe:1', part);
+  else args.push('-vf', `${PlaybackQuality.toneMap(v, !plainColour)}${PlaybackQuality.scaleFilter(v, q.height)},format=yuv420p`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-maxrate', String(q.bitrate * 1.5), '-bufsize', String(q.bitrate * 3), '-profile:v', 'high', '-level:v', '4.1');
+  args.push(...PlaybackQuality.audioArgs(v), '-movflags', '+faststart', '-f', 'mp4', '-progress', 'pipe:1', part);
 
   db.prepare("UPDATE versions SET status = 'working', progress = 0, error = NULL WHERE id = ?").run(v.id);
   // Low priority so live streams always win
@@ -101,6 +101,8 @@ function run(v, useHw) {
       db.prepare("UPDATE versions SET status = 'ready', progress = 1, path = ?, size = ? WHERE id = ?").run(out, fs.statSync(out).size, v.id);
     } else if (useHw) {
       return run(v, false);
+    } else if (p.hdr && !plainColour) {
+      return run(v, false, true); // this ffmpeg can't do the HDR colour step — a flat-looking copy beats none
     } else {
       fs.rm(part, { force: true }, () => {});
       db.prepare("UPDATE versions SET status = 'failed', error = ? WHERE id = ?").run(err.trim().split('\n').pop() || `ffmpeg exited ${code}`, v.id);

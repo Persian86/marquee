@@ -3,6 +3,21 @@ const crypto = require('crypto');
 const PlaybackQuality = require('../public/js/playback-quality');
 const { db, refreshDups } = require('./db');
 
+// Only a proxy on this box or the home network may say who the real visitor is
+const TRUST_PROXY = ['loopback', 'linklocal', 'uniquelocal'];
+const HOME_IP = /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|::1$|f[cd][0-9a-f]{2}:|fe80:)/i;
+/**
+ * Is this visitor coming in from the open internet, rather than home Wi-Fi or Tailscale? True if their address is a
+ * public one, or they used a public web address (some routers hide the visitor's real address from Docker).
+ */
+function isOutside(req) {
+  const ip = String(req.ip || '').replace(/^::ffff:/, '');
+  if (ip && !HOME_IP.test(ip)) return true;
+  const host = String(req.headers?.host || '').replace(/:\d+$/, '').toLowerCase();
+  if (!host.includes('.') || /^[\d.]+$/.test(host) || host.startsWith('[')) return /^[\d.]+$/.test(host) && !HOME_IP.test(host);
+  return !/\.(local|lan|home|internal|arpa|localdomain|ts\.net)$/.test(host);
+}
+
 const now = () => Date.now();
 const COLORS = ['#f0b429', '#e0533d', '#3d9be0', '#45b36b', '#a65fd9', '#e05d9b', '#22b5b0', '#f07c2a'];
 
@@ -72,6 +87,12 @@ const SAME_FILM = `(d.type = 'movie' AND d.id != i.id AND ((i.tmdb_id IS NOT NUL
 // Precomputed in db.js (refreshDups) — a plain column check instead of comparing every film with every other one
 const NOT_DUP = 'i.hidden_dup = 0';
 
+// How much louder or quieter a song was mastered than the rest (ReplayGain tag, in dB), if the file says
+function trackGain(probe) {
+  const m = /"replaygain_track_gain"\s*:\s*"\s*([+-]?\d+(?:\.\d+)?)/i.exec(probe || '');
+  return m ? Math.max(-20, Math.min(20, +m[1])) : undefined;
+}
+
 function formatItem(r) {
   if (!r) return null;
   const out = {
@@ -81,7 +102,7 @@ function formatItem(r) {
     duration: r.duration, season: r.season, episode: r.episode, airDate: r.air_date, addedAt: r.added_at,
     parentId: r.parent_id, tmdbId: r.tmdb_id,
   };
-  if (r.type === 'track') Object.assign(out, { artist: r.artist, album: r.album, albumArtist: r.album_artist, track: r.track_no, disc: r.disc_no });
+  if (r.type === 'track') Object.assign(out, { artist: r.artist, album: r.album, albumArtist: r.album_artist, track: r.track_no, disc: r.disc_no, gain: trackGain(r.probe) });
   if (r.type === 'home' || r.type === 'photo') Object.assign(out, { takenAt: r.taken_at, folder: r.folder });
   if (r.width) out.video = { width: r.width, height: r.height, codec: r.video_codec, audio: r.audio_codec, container: r.container, size: r.size };
   if (r.position != null || r.watched != null) out.progress = { position: r.position || 0, watched: !!r.watched, duration: r.pduration || r.duration };
@@ -170,6 +191,6 @@ function capQuality(profile, q) {
 }
 
 module.exports = {
-  profileLibs, capQuality, QUALITY_ORDER, now, COLORS, hashPin, checkPin, parseCookies, createSession, img, publicProfile, visible, NOT_DUP, SAME_FILM, formatItem, formatCard,
+  TRUST_PROXY, isOutside, profileLibs, capQuality, QUALITY_ORDER, now, COLORS, hashPin, checkPin, parseCookies, createSession, img, publicProfile, visible, NOT_DUP, SAME_FILM, formatItem, formatCard,
   PROGRESS_JOIN, PROGRESS_COLS, EP_ORDER, getVisibleItem, canSee, visibleTo, showList, movieList, itemsByIds, wrap,
 };

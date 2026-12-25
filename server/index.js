@@ -21,7 +21,7 @@ require('./features/alerts');
 
 const app = express();
 app.disable('x-powered-by');
-app.set('trust proxy', true);
+app.set('trust proxy', C.TRUST_PROXY); // not `true`: that let anyone fake their address and dodge the wrong-PIN lock-out
 app.use((req, res, next) => {
   res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'SAMEORIGIN' });
   next();
