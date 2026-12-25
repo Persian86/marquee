@@ -19,4 +19,4 @@ jobs:
       - name: Install video conversion test dependency
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Test voice playback and fixed resolution
-        run: node --test tests/ghost.test.js tests/quality.test.js
+        run: npm ci --omit=optional && node --test tests/ghost.test.js tests/quality.test.js tests/match.test.js

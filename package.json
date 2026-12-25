@@ -5,7 +5,7 @@
   "main": "server/index.js",
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning server/index.js",
-    "test": "node server/test-basics.js && node server/test-stream.js"
+    "test": "node server/test-basics.js && node server/test-stream.js && node --test tests/match.test.js"
   },
   "license": "ISC",
   "dependencies": {

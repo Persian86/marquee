@@ -160,4 +160,127 @@ function searchTitle(raw) {
   return clean(title.replace(/[(\[][^)\]]*$/, ' ').replace(/[(\[]\s*[)\]]/g, ' ')).replace(/[\s:–—-]+$/, '').trim();
 }
 
-module.exports = { searchTitle, showFromPath, showKey, stripSeason, parseEdition, isVideo, isSample, parseTitleYear, parseEpisode, episodeTitleFromName, sortTitle, VIDEO_EXT };
+// ---- films: every sensible way to read a file or folder name ----
+// (TV folders keep using parseTitleYear: show grouping depends on it staying exactly as it is.)
+// Words that are never part of a film's name…
+const HARD_JUNK = /[\s([]*\b(?:2160p|1080p|1080i|720p|576p|480p|360p|4k|uhd|hdr10\+?|dolby ?vision|blu-?ray|brrip|bdrip|web-?rip|web-?dl|hdtv|hd-?rip|dvd-?rip|dvd-?scr|hd-?cam|hd-?ts|x26[45]|h[ .]?26[45]|hevc|xvid|divx|aac\d?(?: ?\d)?|e?ac3|dts(?:-hd)?|truehd|atmos|ddp?\d(?: ?\d)?|(?:10|8)bit|yts|yify|rarbg|etrg|\d{3,4}mb)\b.*$/i;
+// …and words that only sometimes are: "Charlotte's Web" and "The Darjeeling Limited" need theirs
+const SOFT_JUNK = /(?:\s+|[([])(?:web|hdr|dv|dvd|remux|avc|proper|repack|extended(?: (?:cut|edition|version))?|unrated(?: (?:cut|edition|version))?|uncut|theatrical(?: (?:cut|edition|version))?|(?:the )?director'?s ?cut|final cut|imax|internal|limited|multi|dual audio|subs?|subbed|dubbed|remastered|restored|colou?rized|alternate ending|criterion|open matte|cam|full movie|\d+(?:st|nd|rd|th) anniversary(?: edition)?|(?:special|ultimate|anniversary|collector'?s|deluxe) edition|3d)[)\]]?$/i;
+// Web-page titles saved as file names
+const SITE_TAIL = /\s*[-–—|]\s*(?:watch (?:movies|full|free|online|tv)\b.*|[\w.-]*(?:movies|flix|123)[\w.-]*)$/i;
+const SITE_WRAP = /^watch\s+(.+?)\s+(?:online(?:\s+(?:full|free|hd)\b.*)?|full movie\b.*|(?:hd|free) online\b.*)$/i;
+const GENERIC = /^(?:movies?|films?|videos?|video[ _]ts|new folder.*|downloads?|untitled|title ?\d*|disc ?\d*|cd ?\d*|dvd ?\d*|part ?\d*|vts[ _\d]*|main|feature|temp|misc|extra copies)$/i;
+const maxYear = () => new Date().getFullYear() + 2;
+const plausible = y => y >= 1900 && y <= maxYear();
+
+function tidyFilm(s, soft = false) {
+  let t = s.replace(/\[[^\]]*\]/g, ' ').replace(/\{[^}]*\}/g, ' ').replace(/\s+/g, ' ').trim();
+  t = t.replace(HARD_JUNK, '').trim();
+  for (let i = 0; soft && i < 4; i++) {
+    const cut = t.replace(SOFT_JUNK, '').trim();
+    if (cut === t || cut.length < 2) break;
+    t = cut;
+  }
+  t = t.replace(/[(\[]\s*[)\]]/g, ' ');
+  // brackets that lost their other half
+  if ((t.match(/\(/g) || []).length > (t.match(/\)/g) || []).length) t = t.replace(/\(([^)]*)$/, ' $1');
+  if ((t.match(/\)/g) || []).length > (t.match(/\(/g) || []).length) t = t.replace(/\)(?=[^)]*$)/, ' ');
+  return t.replace(/[\[\]{}]/g, ' ').replace(/\s+/g, ' ').replace(/^[\s,:–—-]+|[\s,:–—-]+$/g, '').trim();
+}
+
+/** One name → its readings, best first. "Wonder Woman 1984.mkv" → [Wonder Woman 1984], [Wonder Woman, 1984]. */
+function readFilmName(raw) {
+  let s = String(raw || '');
+  if (isVideo(s)) s = s.slice(0, -path.extname(s).length);
+  s = s.replace(/^\s*(?:\[[^\]]*\]\s*)+(?=\S)/, '').replace(/^\s*www[. ]\S+?[. ][a-z]{2,4}\s*[-_ ]+\s*/i, '');
+  // Dots and underscores stand for spaces, unless there are real spaces ("Dr. No", "Vol. 2")
+  s = /\s/.test(s.trim()) ? s.replace(/_+/g, ' ').replace(/\.(?=\S)/g, ' ') : s.replace(/[._]+/g, ' ');
+  s = s.replace(/\s+/g, ' ').trim();
+  s = s.replace(SITE_TAIL, '').replace(/[\s-]+(?:cd|dis[ck])\s?\d$/i, '').trim();
+  const wrapped = s.match(SITE_WRAP);
+  if (wrapped) s = wrapped[1]; else s = s.replace(/^watch\s+(?=(?:the|a|an)\s)/i, '');
+
+  const out = [];
+  // loose = a guess that drops part of the name: only believed when the running time agrees too (see match.js)
+  const add = (title, year, loose = false) => {
+    title = String(title || '').replace(/\s+/g, ' ').replace(/^[\s:,–-]+/, '').trim();
+    if (title.length < 1 || !/[\p{L}\p{N}]/u.test(title) || GENERIC.test(title) || /^(?:the|a|an)$/i.test(title)) return;
+    if (!out.some(r => r.title.toLowerCase() === title.toLowerCase() && r.year === year)) out.push({ title, year: year || null, ...(loose ? { loose } : {}) });
+  };
+
+  let year = null, title = s;
+  const paren = [...s.matchAll(/[(\[]?\s*((?:19|20)\d{2})\s*[)\]]/g)].filter(m => m.index > 0 && plausible(+m[1])).pop();
+  if (paren) {
+    year = +paren[1];
+    // What follows the year is usually junk, but "Title (1977) (Subtitle)" isn't
+    title = s.slice(0, paren.index);
+  } else {
+    const bare = [...s.matchAll(/(?:^|[\s-])((?:19|20)\d{2})(?=[\s-]|$)/g)].filter(m => m.index > 0 && plausible(+m[1])).pop();
+    if (bare) {
+      year = +bare[1];
+      title = s.slice(0, bare.index);
+      // Nothing after it: it may be part of the name ("Wonder Woman 1984")
+      if (!s.slice(bare.index + bare[0].length).trim()) add(tidyFilm(s), null);
+    }
+  }
+  const whole = tidyFilm(title), main = tidyFilm(title, true);
+  add(whole, year);
+  add(main, year);
+  // "Damaged 2024 (2024)"
+  if (year && main.endsWith(' ' + year)) add(main.slice(0, -5), year);
+  // "01 - Iron Man", "3. Cars", "05 Rankin-Bass (…)"
+  const unnumbered = main.replace(/^(?:\d{1,3}\s*[-.)]\s+|0\d\s+)/, '');
+  if (unnumbered !== main) add(unnumbered, year);
+  // "Tom and Jerry (The Night Before Christmas)", "Hanna Barbera - (A Christmas Story)"
+  const inside = unnumbered.match(/^(.*?)\s*[-–:]?\s*\(\s*([^()]{3,})\s*\)\s*(.*)$/);
+  if (inside) {
+    const [, before, within, after] = inside.map(x => x.trim());
+    if (before) add(`${before}: ${within}`, year);
+    add(within, year, within.length < 5);
+    if (before) add(`${before} ${after}`, year, true);
+  }
+  // "Total Recall Mind Bending Edition"
+  const edition = unnumbered.match(/^(.+)\s(?:edition|version|cut|revival)$/i);
+  if (edition) {
+    const w = edition[1].split(' ');
+    for (const n of [0, 1, 2]) {
+      const left = w.slice(0, w.length - n);
+      if (left.join('').length >= 4 && !/^(?:the|a|an|of|and|in|to|on|for)$/i.test(left[left.length - 1])) add(left.join(' '), year, n > 0);
+    }
+  }
+  return out;
+}
+
+/** An exact id written in the name: "{tmdb-603}", "[tmdbid=603]", "tt0133093" */
+function filmIds(...names) {
+  const s = names.join(' ');
+  const t = s.match(/[[{(]\s*tmdb(?:id)?\s*[-=: ]\s*(\d+)\s*[\]})]/i), i = s.match(/\b(tt\d{7,9})\b/i);
+  return { tmdb_id: t ? +t[1] : null, imdb_id: i ? i[1].toLowerCase() : null };
+}
+
+/**
+ * Every reading of a film file, best first. ownFolder = the folder holds just this film, so its name counts too.
+ * ('shared' = it holds two, so the file's own name goes first). A year found in one of the two names is lent to the other.
+ */
+function movieReadings(file, ownFolder) {
+  const fromFile = readFilmName(path.basename(file));
+  const fromDir = ownFolder ? readFilmName(path.basename(path.dirname(file))) : [];
+  const yearIn = l => (l.find(r => r.year) || {}).year || null;
+  const fy = yearIn(fromFile), dy = yearIn(fromDir);
+  const lists = fromDir.length && ownFolder !== 'shared' && (dy || !fy) ? [fromDir, fromFile] : [fromFile, fromDir];
+  const out = [];
+  const add = r => { if (!out.some(x => x.title.toLowerCase() === r.title.toLowerCase() && x.year === r.year)) out.push(r); };
+  const lend = (l, y) => l.map(r => (r.year || yearIn(l) || !y ? r : { ...r, year: y }));
+  const [first, second] = [lend(lists[0], fy || dy), lend(lists[1], fy || dy)];
+  if (first[0]) add(first[0]);
+  if (second[0]) add(second[0]);
+  for (const r of [...first.slice(1), ...second.slice(1)]) add(r);
+  return out.slice(0, 10);
+}
+/** The name to show for a film that isn't matched (yet). */
+function movieName(file, ownFolder) {
+  const list = movieReadings(file, ownFolder);
+  return list.find(r => r.year) || list[0] || { title: clean(path.basename(file, path.extname(file))), year: null };
+}
+
+module.exports = { movieReadings, movieName, readFilmName, filmIds, searchTitle, showFromPath, showKey, stripSeason, parseEdition, isVideo, isSample, parseTitleYear, parseEpisode, episodeTitleFromName, sortTitle, VIDEO_EXT };

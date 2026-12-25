@@ -373,25 +373,31 @@ ROUTES.health = async () => {
   const draw = async fresh => {
     const h = await api(`/api/admin/health${fresh ? '?fresh=1' : ''}`);
     const sec = (key, title, help, fix) => {
-      const list = h[key];
+      const list = h[key] || [];
       if (!list.length) return '';
       return `<div class="panel"><h2>${title} <span class="pill">${list.length}</span></h2><p class="hint">${help}</p><div class="list">${list.slice(0, 60).map(x => `<div class="list-item">
         <div class="grow"><div class="t">${esc(x.title)}</div><div class="s">${esc(x.problem)}${x.path ? ` · <span style="opacity:.7">${esc(x.path)}</span>` : ''}</div></div>${fix(x)}</div>`).join('')}
         ${list.length > 60 ? `<p class="hint">…and ${list.length - 60} more</p>` : ''}</div></div>`;
     };
     const open = x => `<a class="btn small" href="#/item/${x.id}">Open</a>`;
-    const ok = !h.summary.total && !h.artwork.length;
+    const ok = !h.summary.total && !(h.corrected || []).length && !h.artwork.length;
     $('#main').innerHTML = `<div class="page settings"><a class="back-link" href="#/settings">${ICON.arrowLeft} Settings</a><h1 class="page-title">Library health</h1>
-      <div class="btn-row" style="margin:-6px 0 16px"><span class="hint" style="margin:0">Checked ${ago(h.at)}</span><button class="btn small" id="hRe">${ICON.refresh} Check again</button></div>
+      <div class="btn-row" style="margin:-6px 0 16px"><span class="hint" style="margin:0">Checked ${ago(h.at)}</span><button class="btn small" id="hRe">${ICON.refresh} Check again</button><button class="btn small" id="hMatch">${ICON.refresh} Re-check film matches</button></div>
       ${ok ? emptyView(ICON.check, 'All good', 'No broken files, missing episodes or doubtful matches.') : ''}
       ${sec('missing', 'Missing files', 'These are in Marquee but the file has gone. A library scan removes them.', () => '')}
       ${sec('broken', "Files that won't play properly", 'Damaged, still copying, or missing a picture or sound track.', x => (x.type === 'photo' ? '' : `<a class="btn small" href="#/play/${x.id}">Try</a>`))}
       ${sec('gaps', 'Missing episodes', 'Episodes that have aired but aren’t in your library.', open)}
       ${sec('matches', 'Check these matches', 'Marquee may have picked the wrong film or show — open it, tap ⋯ → Fix match.', open)}
+      ${sec('corrected', 'Matches Marquee corrected', 'The last check found a film that fits the file better. Not right? Undo puts the old one back and keeps it.', x => `${open(x)}<button class="btn small" data-undo="${x.id}" data-old="${x.oldId}">Undo</button>`)}
       ${sec('duplicates', 'Duplicates', 'More than one copy of the same edition.', () => '<a class="btn small" href="#/duplicates">Review</a>')}
       ${sec('artwork', 'Missing posters', 'Open it and tap ⋯ → Choose poster.', open)}
       ${h.notes.map(n => `<p class="hint">${esc(n)}</p>`).join('')}</div>`;
     $('#hRe').onclick = () => { $('#main .page').insertAdjacentHTML('beforeend', loading()); draw(true); };
+    $('#hMatch').onclick = async () => { try { await api('/api/admin/rematch', { method: 'POST' }); toast('Checking every film’s name, year and length — come back in a few minutes'); } catch (e) { toast(e.message); } };
+    $$('[data-undo]').forEach(b => b.onclick = async () => {
+      b.disabled = true;
+      try { await api(`/api/admin/match/${b.dataset.undo}`, { body: { tmdbId: +b.dataset.old } }); toast('Put back'); draw(true); } catch (e) { toast(e.message); b.disabled = false; }
+    });
   };
   await draw(false);
 };

@@ -118,6 +118,8 @@ ensureColumns('items', {
 });
 ensureColumns('items', { edition: 'TEXT', locked: 'TEXT', recap_start: 'REAL', recap_end: 'REAL', credits_done: 'INTEGER NOT NULL DEFAULT 0',
   lat: 'REAL', lon: 'REAL', trickplay: 'INTEGER NOT NULL DEFAULT 0', subs_checked: 'INTEGER NOT NULL DEFAULT 0', tvdb_id: 'INTEGER', imdb_id: 'TEXT' });
+// matched_by: 'auto', 'manual' (Fix match — never changed by a scan) or 'id' (an id in the name or .nfo)
+ensureColumns('items', { matched_by: 'TEXT', match_version: 'INTEGER NOT NULL DEFAULT 0' });
 ensureColumns('sessions', { guest: 'INTEGER NOT NULL DEFAULT 0' });
 ensureColumns('profiles', { max_quality: 'TEXT', hidden: 'INTEGER NOT NULL DEFAULT 0', trakt: 'TEXT', auto_subs: 'INTEGER NOT NULL DEFAULT 0', sub_lang: 'TEXT' });
 ensureColumns('profiles', {
@@ -142,6 +144,15 @@ CREATE TABLE IF NOT EXISTS progress (
   watched INTEGER NOT NULL DEFAULT 0,
   updated_at INTEGER NOT NULL,
   PRIMARY KEY (profile_id, item_id)
+);
+
+-- Films a scan moved to a better match, so Library health can show them (and undo them)
+CREATE TABLE IF NOT EXISTS match_changes (
+  item_id INTEGER PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+  at INTEGER NOT NULL,
+  old_tmdb_id INTEGER, old_title TEXT, old_year INTEGER,
+  new_tmdb_id INTEGER, new_title TEXT, new_year INTEGER,
+  file TEXT
 );
 
 CREATE TABLE IF NOT EXISTS watchlist (
