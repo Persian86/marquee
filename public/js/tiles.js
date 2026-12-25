@@ -45,7 +45,7 @@ const TILES = (() => {
   };
   // Settings pages pick a tile by what their title is about (first match wins)
   const BY_TITLE = [[/poster/i, 'photo'], [/subtitle/i, 'subs'], [/cinema|playback|intro/i, 'play'], [/profile/i, 'user'], [/appearance|holiday/i, 'star'], [/accounts|sign|pin/i, 'shield'],
-    [/this device|scrub/i, 'devices'], [/librar/i, 'folder'], [/request/i, 'plus'], [/trakt|histor|activity/i, 'pulse'], [/address/i, 'wifi'], [/notif/i, 'bell'], [/backup|space|storage/i, 'archive'],
+    [/this device|scrub|tv layout/i, 'devices'], [/librar/i, 'folder'], [/request/i, 'plus'], [/trakt|histor|activity/i, 'pulse'], [/address/i, 'wifi'], [/notif/i, 'bell'], [/backup|space|storage/i, 'archive'],
     [/prepared|android|update/i, 'download'], [/share/i, 'share'], [/connected|apps/i, 'plug'], [/face|people/i, 'users'], [/smart|ai/i, 'robot'], [/server/i, 'server']];
   let n = 0;
   function svg(name, { label = '' } = {}) {

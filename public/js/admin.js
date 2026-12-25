@@ -43,6 +43,7 @@ function settingsTiles(root) {
     ['Your profile', 'Switch profiles, downloads and your year in Marquee', ICON.user, ['switch', '#/downloads', '#/wrapped']],
     ['Playback', 'Streaming quality, cinema mode, theme songs and intro skipping', ICON.play, ['qpref', 'cinema', 'level', 'themes', 'autoskip', 'nativePlayer']],
     ['Appearance', 'Holiday decorations on this device', ICON.star, ['holFx']],
+    ['TV layout', 'Layout, size and screen edge for this TV', ICON.tv, ['tvMode', 'tvSize', 'tvEdge']],
     ['This device', 'Device name, notifications, addresses and app updates', ICON.tv, ['devName', 'push', 'appServer']],
     ['Subtitle preferences', 'Automatic subtitles and your preferred language', ICON.film, ['autoSubs']],
     ['Accounts & devices', 'Signed-in devices, Trakt and Letterboxd', ICON.lock, ['#/devices', 'traktB', '/api/letterboxd.csv']],
@@ -127,6 +128,7 @@ ROUTES.settings = async () => {
         <div class="list-item"><div class="grow"><div class="t">Theme songs</div><div class="s">Play a show's theme quietly when you open it</div></div>
           <label class="switch"><input type="checkbox" id="themes" ${me.themeMusic !== false ? 'checked' : ''}><span></span></label></div>
         ${me.guest ? '' : `<div class="list-item"><div class="grow"><div class="t">Signed-in devices</div><div class="s">See every phone, TV and browser signed in, and sign any out</div></div><a class="btn small" href="#/devices">Open</a></div>`}
+        ${TvLayout.rows()}
         <div class="list-item"><div class="grow"><div class="t">Holiday decorations on this device</div><div class="s">Pumpkins, snowflakes or hearts drifting down Home during holiday months</div></div>
           <label class="switch"><input type="checkbox" id="holFx" ${Holiday.fxOn() ? 'checked' : ''}><span></span></label></div>
         <div class="list-item"><div class="grow"><div class="t">Skip intros automatically</div><div class="s">Jumps past TV theme songs. You can always tap “Skip intro” instead.</div></div>
@@ -146,6 +148,7 @@ ROUTES.settings = async () => {
       </div>
       ${o ? adminPanels(o) : ''}`;
     settingsTiles(s);
+    TvLayout.wire(s);
     $('#switch').onclick = async () => { await api('/api/logout', { method: 'POST' }); me = null; go('#/who'); };
     $('#qpref').onchange = e => { store.set('mq_quality', e.target.value); toast('Saved for this device'); };
     if ($('#nativePlayer')) $('#nativePlayer').onchange = e => { store.set('mq_native_player', e.target.checked); toast('Saved for this TV'); };
