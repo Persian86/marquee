@@ -824,3 +824,18 @@ body.tv-layout { --gutter: calc(clamp(36px, 4vw, 80px) + var(--tv-edge, 0px)); -
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* ---------- TV-lite: lighter rendering for LG/webOS, where blur and big shadows stutter ---------- */
+body.tv-layout .topbar.solid, body.tv-layout .tabbar, body.tv-layout .menu-pop,
+body.tv-layout .modal-wrap, body.tv-layout .p-center .big, body.tv-layout .sheet,
+body.tv-layout [class*="blur"] { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+body.tv-layout .modal-wrap { background: rgba(5,4,3,.72) !important; }
+body.tv-layout .p-center .big { background: rgba(0,0,0,.6) !important; }
+/* Shadows are costly per frame on the TV GPU; the focus ring does the work instead */
+body.tv-layout .card, body.tv-layout .tile, body.tv-layout .btn, body.tv-layout .panel,
+body.tv-layout .topbar.solid, body.tv-layout .menu-pop, body.tv-layout .mn-banner { box-shadow: none !important; }
+/* Only the focused tile animates; everything else swaps instantly so scrolling stays smooth */
+body.tv-layout .hero-slide, body.tv-layout .row-head a, body.tv-layout .nav-links a,
+body.tv-layout .chip, body.tv-layout .pill, body.tv-layout .bg img { transition: none !important; }
+body.tv-layout * { scroll-behavior: auto !important; }
+body.tv-layout .hero-slide { will-change: auto; }

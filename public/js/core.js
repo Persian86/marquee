@@ -255,7 +255,7 @@ const Holiday = (() => {
     root.setProperty('--hol-line', rgba(h.accent, 0.4));
     document.body.classList.add('holiday', `holiday-${h.id}`);
   }
-  const isTv = () => { try { return !!window.MarqueeNative?.isTv?.(); } catch { return false; } };
+  const isTv = () => { if (/Web0S/.test(navigator.userAgent)) return true; try { return !!window.MarqueeNative?.isTv?.(); } catch { return false; } };
   // Off on TVs (small streaming sticks struggle with animation) and for anyone who asks their device for less motion
   const fxOn = () => store.get('mq_holiday_fx', true) && !isTv() && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   function stop() { if (fx) { fx.remove(); fx = null; } }
