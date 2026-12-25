@@ -217,7 +217,7 @@ select.input { appearance: none; -webkit-appearance: none; }
 .pill.accent { background: rgba(240, 180, 41, .15); color: var(--accent); }
 .pill.bad { background: rgba(229, 96, 74, .15); color: #ff9a87; }
 .switch { position: relative; width: 46px; height: 28px; flex: none; }
-.switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+.switch input { opacity: 0; width: 100%; height: 100%; margin: 0; position: absolute; inset: 0; z-index: 1; cursor: pointer; }
 .switch span { position: absolute; inset: 0; border-radius: 99px; background: rgba(255, 255, 255, .15); transition: .2s; }
 .switch span::before { content: ""; position: absolute; width: 22px; height: 22px; left: 3px; top: 3px; border-radius: 99px; background: #fff; transition: .2s; }
 .switch input:checked + span { background: var(--accent); }
@@ -544,6 +544,7 @@ body.has-mini main { padding-bottom: calc(160px + var(--safe-b)); }
 
 /* TV remote focus */
 body.tv-nav :focus { outline: 3px solid var(--accent) !important; outline-offset: 3px; }
+body.tv-nav .switch input:focus + span { outline: 3px solid var(--accent); outline-offset: 3px; }
 body.tv-nav .card:focus { outline: none !important; }
 body.tv-nav .card:focus .poster, body.tv-nav .card:focus .thumb, body.tv-nav .card:focus .face { outline: 3px solid var(--accent); outline-offset: 3px; transform: scale(1.04); transition: transform .15s; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -778,10 +779,13 @@ code { background: var(--bg-3); padding: 2px 6px; border-radius: 6px; font-size:
   .settings-tile-title { font-size: 14px; }
 }
 /* Room-readable Android TV / Fire TV layout. */
-body.tv-layout { --gutter: clamp(36px, 4vw, 80px); font-size: 18px; }
-.tv-layout .topbar { padding-block: 18px; }
+body.tv-layout { --gutter: calc(clamp(36px, 4vw, 80px) + var(--tv-edge, 0px)); --safe-t: var(--tv-edge, 0px); --safe-b: var(--tv-edge, 0px); font-size: 18px; }
+.tv-layout .topbar { padding-top: calc(var(--safe-t) + 18px); padding-bottom: 18px; }
 .tv-layout .nav-links a { font-size: 18px; padding: 10px 18px; }
-.tv-layout .page { padding-top: 102px; }
+.tv-layout .nav-links { min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 6px; }
+.tv-layout .nav-links a { white-space: nowrap; flex: none; }
+@media (max-width: 1199px) { .tv-layout .nav-links a { font-size: 16px; padding: 8px 11px; } .tv-layout .logo span { display: none; } }
+.tv-layout .page { padding-top: calc(var(--safe-t) + 102px); }
 .tv-layout .page-title { font-size: 34px; }
 .tv-layout .scroller.posters { grid-auto-columns: clamp(172px, 15vw, 240px); }
 .tv-layout .scroller.wide { grid-auto-columns: clamp(300px, 28vw, 440px); }
@@ -793,6 +797,30 @@ body.tv-layout { --gutter: clamp(36px, 4vw, 80px); font-size: 18px; }
 .tv-layout .settings-tile { min-height: 186px; padding: 22px; }
 .tv-layout .settings-tile-title { font-size: 20px; }
 .tv-layout .input, .tv-layout .select, .tv-layout .btn { min-height: 44px; }
+.tv-layout main { padding-bottom: calc(48px + var(--safe-b)); }
+/* TV layout choices */
+.seg { display: flex; flex-wrap: wrap; gap: 8px; }
+.seg button { padding: 9px 16px; border-radius: 99px; background: var(--bg-3); border: 1px solid var(--line); color: var(--muted); font-weight: 600; }
+.seg button.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+.tv-choice { flex-wrap: wrap; }
+.tv-choice .s, .tv-layout .list-item .s { white-space: normal; }
+.tv-layout .list-item .s { font-size: 15px; }
+.tv-choice[hidden] { display: none; }
+.tv-choice .grow, .tv-choice .seg { flex: 1 1 100%; }
+.modal.tv-layout-modal { max-width: 760px; }
+/* PIN pad: beside the name on screens that are wide but short, so Unlock is always in view */
+.pin-box { text-align: center; }
+.pin-face { display: grid; justify-items: center; }
+.pin-keys { display: grid; justify-items: center; }
+.pin-keys .btn { margin-top: 18px; width: 244px; }
+.pin-keys .btn + .btn { margin-top: 10px; }
+@media (min-width: 720px) and (max-height: 760px) {
+  .modal.pin-modal { max-width: 660px; }
+  .pin-box { display: grid; grid-template-columns: 1fr auto; gap: 28px; align-items: center; }
+  .pinpad { margin-top: 0; gap: 10px; grid-template-columns: repeat(3, 74px); }
+  .pinpad button { height: clamp(50px, 9.5vh, 66px); }
+  .pin-keys .btn { margin-top: 14px; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }

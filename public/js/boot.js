@@ -4,15 +4,17 @@
 // Arrow keys move between buttons/cards like a TV app; OK/Enter selects; Back goes back.
 (() => {
   const tv = /MarqueeTV/.test(navigator.userAgent);
-  document.body.classList.toggle('tv-layout', tv);
   if (tv) document.body.classList.add('tv-nav');
-  const FOCUSABLE = 'a[href], button:not([disabled]), select, input, [tabindex="0"]';
+  const FOCUSABLE = 'a[href], button:not([disabled]), select:not([disabled]), input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), [tabindex="0"]';
   const visible = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
   function move(dir) {
     const scope = document.querySelector('.modal-wrap .modal') || document.querySelector('.lightbox') || document;
     const all = [...scope.querySelectorAll(FOCUSABLE)].filter(visible);
     const cur = document.activeElement && all.includes(document.activeElement) ? document.activeElement : null;
-    if (!cur) { all[0]?.focus(); return; }
+    if (!cur) { // nothing chosen yet: start on the page itself, not the logo (Up gets to the menu)
+      const main = document.querySelector('#main');
+      (all.find(el => scope === document && main?.contains(el) && el.getBoundingClientRect().top >= 0) || all[0])?.focus(); return;
+    }
     const a = cur.getBoundingClientRect();
     const ac = { x: a.left + a.width / 2, y: a.top + a.height / 2 };
     let best = null, bestScore = Infinity;
@@ -33,15 +35,21 @@
   addEventListener('keydown', e => {
     if (location.hash.startsWith('#/play')) return; // the player handles its own keys
     const t = e.target;
-    const typing = t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT';
-    if (typing) return; // Preserve text editing and native select controls.
     const map = { ArrowRight: 'right', ArrowLeft: 'left', ArrowDown: 'down', ArrowUp: 'up' };
-    if (map[e.key] && !(typing && (e.key === 'ArrowLeft' || e.key === 'ArrowRight'))) {
+    const toggle = t.tagName === 'INPUT' && /^(checkbox|radio|button|submit|file|color)$/.test(t.type);
+    const typing = (t.tagName === 'INPUT' && !toggle) || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT';
+    if (typing) {
+      // Preserve text editing and native select controls — but a TV remote only has arrows, so it must be able to
+      // step off them again: up/down leaves a one-line box, any arrow leaves a drop-down (OK opens it).
+      const leave = tv && map[e.key] && (t.tagName === 'SELECT' || (t.tagName === 'INPUT' && /^Arrow(Up|Down)$/.test(e.key)));
+      if (!leave) return;
+    }
+    if (map[e.key]) {
       if (document.querySelector('.lightbox') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return;
       e.preventDefault();
       document.body.classList.add('tv-nav');
       move(map[e.key]);
-    } else if ((e.key === 'Backspace' && !typing) || e.key === 'GoBack' || e.key === 'BrowserBack') {
+    } else if (e.key === 'Backspace' || e.key === 'GoBack' || e.key === 'BrowserBack') {
       const m = document.querySelector('.modal-wrap');
       if (m) m.click(); else history.back();
       e.preventDefault();

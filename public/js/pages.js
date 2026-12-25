@@ -29,7 +29,10 @@ ROUTES.who = async () => {
   app.innerHTML = `<div class="who"><div class="logo">${LOGO}<span>${esc(me?.serverName || 'Marquee')}</span></div>
     <h1>Who's watching?</h1>
     <div class="who-grid">${profiles.map(p => `<button data-id="${p.id}">${avatar(p, 96, 24)}
-      <span class="nm">${esc(p.name)}${p.hasPin ? ICON.lock : ''}</span></button>`).join('')}</div></div>`;
+      <span class="nm">${esc(p.name)}${p.hasPin ? ICON.lock : ''}</span></button>`).join('')}</div>
+    ${TvLayout.isTv ? '<button class="btn small" id="whoLayout" style="margin-top:34px">TV layout</button>' : ''}</div>`;
+  if ($('#whoLayout')) $('#whoLayout').onclick = () => TvLayout.open();
+  if (TvLayout.isTv) $('.who-grid button')?.focus({ preventScroll: true });
   $$('.who-grid button').forEach(b => b.onclick = () => {
     const p = profiles.find(x => x.id === +b.dataset.id);
     if (p.hasPin) pinPrompt(p); else login(p.id);
@@ -43,24 +46,42 @@ async function login(profileId, pin) {
   go('#/');
 }
 function pinPrompt(p) {
-  let pin = '';
-  const m = modal(`<div style="text-align:center">${avatar(p, 64, 18).replace('class="avatar"', 'class="avatar" style="margin:0 auto"')}
-    <h2 style="margin-top:12px">Enter ${esc(p.name)}'s PIN</h2><div class="pin-dots" id="dots"></div><p id="perr" class="hint" style="min-height:20px;margin-top:10px"></p>
-    <div class="pinpad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, '⌫'].map(k => k === '' ? '<span></span>' : `<button data-k="${k}">${k}</button>`).join('')}</div>
-    <button class="btn" id="pok" style="margin-top:18px;width:216px">Unlock</button></div>`);
+  let pin = '', busy = false;
+  const m = modal(`<div class="pin-box"><div class="pin-who"><div class="pin-face">${avatar(p, 64, 18)}</div>
+    <h2 style="margin-top:12px">Enter ${esc(p.name)}'s PIN</h2><div class="pin-dots" id="dots"></div><p id="perr" class="hint" role="alert" style="min-height:20px;margin-top:10px"></p></div>
+    <div class="pin-keys"><div class="pinpad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, '⌫'].map(k => k === '' ? '<span></span>' : `<button data-k="${k}"${k === '⌫' ? ' aria-label="Delete"' : ''}>${k}</button>`).join('')}</div>
+    <button class="btn primary" id="pok">Unlock</button>${TvLayout.isTv ? '<button class="btn" id="pcancel">Cancel</button>' : ''}</div></div>`);
+  m.el.classList.add('pin-modal');
+  const say = text => { $('#perr', m.el).textContent = text; };
   const draw = () => { $('#dots', m.el).innerHTML = Array.from({ length: Math.max(4, pin.length) }, (_, i) => `<i class="${i < pin.length ? 'on' : ''}"></i>`).join(''); };
   const submit = async () => {
+    if (busy) return;
+    if (pin.length < 4) { say('PINs have at least 4 digits'); return; } // never spend one of the limited tries on half a PIN
+    busy = true;
     try { await login(p.id, pin); m.close(); }
-    catch (e) { pin = ''; draw(); $('#perr', m.el).textContent = e.message; const d = $('#dots', m.el); d.classList.remove('shake'); void m.el.offsetWidth; d.classList.add('shake'); }
+    catch (e) {
+      pin = ''; draw(); say(e.message);
+      const d = $('#dots', m.el); d.classList.remove('shake'); void m.el.offsetWidth; d.classList.add('shake');
+      if (document.body.classList.contains('tv-nav')) $('.pinpad button', m.el)?.focus();
+    } finally { busy = false; }
   };
-  const press = k => { if (k === '⌫') pin = pin.slice(0, -1); else if (pin.length < 8) pin += k; draw(); };
+  const press = k => { if (busy) return; if (k === '⌫') pin = pin.slice(0, -1); else if (pin.length < 8) pin += k; say(''); draw(); };
   $$('.pinpad button', m.el).forEach(b => b.onclick = () => press(b.dataset.k));
   $('#pok', m.el).onclick = submit;
+  if ($('#pcancel', m.el)) $('#pcancel', m.el).onclick = m.close;
   const onKey = e => {
-    if (!m.el.isConnected) return removeEventListener('keydown', onKey);
-    if (/^\d$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') press('⌫'); else if (e.key === 'Enter') submit();
+    if (!m.el.isConnected) return removeEventListener('keydown', onKey, true);
+    const onButton = m.el.contains(document.activeElement) && document.activeElement.tagName === 'BUTTON';
+    if (/^\d$/.test(e.key)) press(e.key);
+    else if (e.key === 'Backspace' && pin) { press('⌫'); e.preventDefault(); e.stopPropagation(); } // with nothing typed it closes, like any other pop-up
+    else if (e.key === 'Enter') {
+      if (e.repeat) e.preventDefault(); // holding OK down must not type the digit over and over
+      // OK on the TV pad presses the button it's on — it must not also send the PIN. A keyboard's Enter does send it.
+      else if (!onButton || (!document.body.classList.contains('tv-nav') && document.activeElement.dataset.k)) { e.preventDefault(); submit(); }
+    }
   };
-  addEventListener('keydown', onKey);
+  addEventListener('keydown', onKey, true);
+  if (document.body.classList.contains('tv-nav')) setTimeout(() => $('.pinpad button', m.el)?.focus(), 60);
   draw();
 }
 
