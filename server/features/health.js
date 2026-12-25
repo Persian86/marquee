@@ -52,7 +52,7 @@ async function build() {
         const why = [];
         if (s.sim < 0.8) why.push('the names differ');
         if (s.gap > 1) why.push(`the file name says ${(readings.find(x => x.year) || {}).year}`);
-        if (s.run === 'off' || s.run === 'bad') why.push(`the file runs ${Math.round(minutes)} min, the film ${r.runtime} min`);
+        if (s.run === 'bad' || (s.run === 'off' && !(s.sim >= 0.96 && s.gap === 0))) why.push(`the file runs ${Math.round(minutes)} min, the film ${r.runtime} min`);
         // An alternative title ("Nanny McPhee Returns") or a slightly off year is fine when the length agrees
         if (why.length && !(s.run === 'good' && (s.gap == null || s.gap <= 1 || s.sim >= 0.9))) {
           out.matches.push({ id: r.id, type: r.type, title: r.title, year: r.year, problem: `Matched as “${r.title}${r.year ? ` (${r.year})` : ''}”, but ${why.join(' and ')} — ${path.basename(r.path)}` });
@@ -64,7 +64,7 @@ async function build() {
     const source = r.folder_key || '';
     const fromName = require('../parse').parseTitleYear(r.folder_key || '');
     if (!locked.includes('title') && fromName.title) {
-      const sim = similarity(fromName.title, r.title);
+      const sim = match.similarity(fromName.title.replace(/^~/, ''), r.title);
       const yearOff = fromName.year && r.year && Math.abs(fromName.year - r.year) > 1;
       if (sim < 0.34 || yearOff) out.matches.push({ id: r.id, type: r.type, title: r.title, year: r.year, problem: `Matched as “${r.title}${r.year ? ` (${r.year})` : ''}” but the file is “${fromName.title}${fromName.year ? ` (${fromName.year})` : ''}”`, file: source });
     }
@@ -72,7 +72,7 @@ async function build() {
   }
 
   for (const c of db.prepare('SELECT m.*, i.title FROM match_changes m JOIN items i ON i.id = m.item_id ORDER BY m.at DESC').all()) {
-    out.corrected.push({ id: c.item_id, type: 'movie', title: `${c.new_title}${c.new_year ? ` (${c.new_year})` : ''}`, oldId: c.old_tmdb_id, problem: `Was “${c.old_title}${c.old_year ? ` (${c.old_year})` : ''}” — ${c.file}` });
+    out.corrected.push({ id: c.item_id, type: 'movie', title: !c.new_title ? `${c.title} — no match` : `${c.new_title}${c.new_year ? ` (${c.new_year})` : ''}`, oldId: c.old_tmdb_id, problem: `Was “${c.old_title}${c.old_year ? ` (${c.old_year})` : ''}” — ${c.file}` });
   }
 
   // 3. Duplicates (same film more than once)

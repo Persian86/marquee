@@ -29,6 +29,10 @@ const FILMS = [
   [850, 'A Christmas Story', 1983, 93, 1500], [920, 'Cars', 2006, 117, 13000], [49013, 'Cars 2', 2011, 106, 7500], [260514, 'Cars 3', 2017, 102, 5500],
   [45243, 'The Hangover Part II', 2011, 102, 9800], [513576, 'Bad Trip', 2021, 86, 700],
   [157336, 'Interstellar', 2014, 169, 35000], [13397, "Rudolph the Red-Nosed Reindeer", 1964, 55, 500],
+  [1395720, 'Distant', 2024, 5, 1], [748230, 'Distant', 2023, 87, 200], [1830000, 'Distant', 2002, 110, 400],
+  [622532, 'AAA ARENA TOUR 2016 - LEAP OVER -', 2016, 180, 1], [342473, 'Ballerina', 2016, 89, 2400, ['Leap!']], [604775, 'Leap', 2018, 95, 3],
+  [72003, 'Dark Nemesis', 2011, 86, 5, ['The Dark Knight']], [155, 'The Dark Knight', 2008, 152, 32000],
+  [38356, 'Transformers: Dark of the Moon', 2011, 154, 8000, ['Transformers 3']], [90001, 'Space Transformer', 1989, 63, 2],
   [40807, 'Tom and Jerry', 2021, 101, 2100], [7777, "It's Magic, Charlie Brown", 1981, 25, 30],
 ].map(([id, title, year, runtime, vote_count, alt = [], cert]) => ({ id, title, original_title: title, release_date: `${year}-06-01`, runtime, vote_count, alt, cert }));
 const plain = s => s.toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -99,6 +103,7 @@ const NEW = [ // file, minutes, expected id
   ['Fight Club 10th Anniversary Edition.mkv', 139, 550], ['Total Recall Mind Bending Edition.mkv', 113, 861], ["Charlotte's Web.mkv", 97, 9986], ['The Darjeeling Limited.mkv', 91, 4538],
   ['Nanny McPhee Returns (2010).mkv', 109, 23566], ['Blade Runner 2049.mkv', 163, 335984], ['Interstellar 2014.mkv', 169, 157336], ['Cars.mkv', 117, 920], ['3. Cars 3 (2017).mkv', 102, 260514],
   ['Specials/01 Rankin-Bass (Rudolph, the Red-Nosed Reindeer).mkv', 52, 13397],
+  ['Distant.2024.1080p.mp4', 87, 748230], ['Leap!.2016.1080p.mp4', 89, 342473], ['Transformer.3.2011.1080p.mp4', 154, 38356], ['The.Dark.Knight.2026.1080p.mp4', 89, null],
   // The right answer is "none": the only film with that name is far too long
   ['Specials/Hanna Barbera - (A Christmas Story).mkv', 25, null], ['Specials/Tom and Jerry ( The Night Before Christmas).mkv', 9, null], ['Specials/Another One.mkv', 9, null],
 ];
@@ -118,6 +123,8 @@ test('wrong matches are corrected; good and hand-picked ones are left alone', as
   const hand = add('Fix/The Lion King (2019)/a.mkv', 118, 8587, { matched_by: 'manual' });
   const length = add('Fix/Bad Trip (2020)/Bad.Trip.mkv', 102, 45243); // the name says Bad Trip, the length says Hangover: keep
   const art = add('Fix/The Mummy (2017)/The Mummy.mkv', 110, 1734, { locked: '["poster"]' });
+  const drop = add('Fix/The.Dark.Knight.2026.mp4', 89, 155);          // 18 years and an hour out, and nothing better
+  const gone = add('Fix/Interstellar (2014)/x.mkv', 169, 157336); db.prepare('UPDATE items SET tmdb_id = 999999, title = ? WHERE id = ?').run('Deleted', gone);
   const good = add('Fix/Fight Club (1999)/Fight Club.mkv', 139, 550);
   await scanner.scanAll();
   assert.deepStrictEqual([get(wrong).tmdb_id, get(wrong).title, get(wrong).certification, get(wrong).level, get(wrong).overview], [272878, 'Max', 'PG', 1, 'About Max']);
@@ -126,8 +133,11 @@ test('wrong matches are corrected; good and hand-picked ones are left alone', as
   assert.strictEqual(get(length).tmdb_id, 45243);
   assert.deepStrictEqual([get(art).tmdb_id, get(art).poster], [282035, 'old.jpg']);
   assert.deepStrictEqual([get(good).tmdb_id, get(good).poster], [550, 'old.jpg']);
+  assert.deepStrictEqual([get(drop).tmdb_id, get(drop).poster, get(drop).title], [null, null, 'The Dark Knight']);
+  assert.strictEqual(get(gone).tmdb_id, 157336);
+  assert.strictEqual(scanner.status.lastError, null);
   const h = await health.report({ fresh: true });
-  assert.deepStrictEqual(h.corrected.map(x => x.id).sort(), [wrong, art].sort());
+  assert.deepStrictEqual(h.corrected.map(x => x.id).sort(), [wrong, art, drop, gone].sort());
 });
 
 test('a scan with nothing new asks TMDB nothing', async () => {
