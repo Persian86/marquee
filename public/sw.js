@@ -1,7 +1,7 @@
 // Marquee service worker: instant app start, offline downloads, push notifications.
-const SHELL_CACHE = 'marquee-shell-v19-lg';
+const SHELL_CACHE = 'marquee-shell-v20-tv';
 const DL_CACHE = 'marquee-downloads';
-const SHELL = ['/', '/index.html', '/styles.css', '/js/playback-quality.js', '/js/ghost.js', '/js/tiles.js', '/js/core.js', '/js/tvlayout.js', '/js/media.js', '/js/downloads.js', '/js/pages.js', '/js/player.js', '/js/admin.js', '/js/extras.js', '/js/lgtv.js', '/js/boot.js',
+const SHELL = ['/', '/index.html', '/styles.css', '/tv.css', '/js/playback-quality.js', '/js/ghost.js', '/js/tiles.js', '/js/core.js', '/js/tvlayout.js', '/js/media.js', '/js/downloads.js', '/js/pages.js', '/js/player.js', '/js/admin.js', '/js/extras.js', '/js/tvnav.js', '/js/lgtv.js', '/js/boot.js',
 
   '/vendor/hls.min.js', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png'];
 

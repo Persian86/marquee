@@ -146,7 +146,7 @@ ROUTES[''] = async () => {
         ${f.length > 1 ? `<div class="hero-dots">${f.map((_, k) => `<button data-k="${k}" class="${k === i ? 'on' : ''}" aria-label="Slide ${k + 1}"></button>`).join('')}</div>` : ''}`;
       $$('.hero-dots button').forEach(b => b.onclick = () => { show(+b.dataset.k); restart(); });
     };
-    const restart = () => { clearInterval(timer); timer = setInterval(() => show((idx + 1) % f.length), 8000); };
+    const restart = () => { clearInterval(timer); timer = setInterval(() => { if (!$('#hero')?.contains(document.activeElement)) show((idx + 1) % f.length); }, 8000); }; // redrawing would take the button from under a remote
     show(0); restart();
     onLeave(() => clearInterval(timer));
   }
@@ -223,6 +223,17 @@ function metaLine(x) {
   ].filter(Boolean).join('<span class="sep"></span>');
 }
 
+// The same film can be in two libraries. In one mixed list show it once, preferring the copy someone has started.
+function onePerTitle(items) {
+  const best = new Map();
+  for (const x of items) {
+    const k = `${x.title.toLowerCase()}|${x.year || x.id}`, had = best.get(k);
+    if (!had || (!had.progress && x.progress)) best.set(k, x);
+  }
+  const keep = new Set(best.values());
+  return items.filter(x => keep.has(x));
+}
+
 async function pageLibrary(kind) {
   const ps = params();
   const sort = ps.get('sort') || store.get(`mq_sort_${kind}`, 'title');
@@ -234,26 +245,32 @@ async function pageLibrary(kind) {
   const qs = new URLSearchParams({ sort, ...(genre && { genre }), ...(unwatched && { unwatched: '1' }) });
   const [items, genres] = await Promise.all([api(`/api/${kind}?${qs}`), api(`/api/genres?type=${kind === 'movies' ? 'movie' : 'show'}`)]);
   const libraries = [...new Set(items.map(i => i.library).filter(Boolean))];
-  const shown = lib ? items.filter(i => i.library === lib) : items;
+  const tv = TvLayout.on();
+  let shown = lib ? items.filter(i => i.library === lib) : items;
+  if (tv && !lib && libraries.length > 1) shown = onePerTitle(shown);
   const link = p => `#/${kind}?${new URLSearchParams(Object.fromEntries(Object.entries({ sort, genre, lib, unwatched: unwatched ? '1' : '', ...p }).filter(([, v]) => v)))}`;
-  const grids = !lib && libraries.length > 1
+  const split = !tv && !lib && libraries.length > 1; // on a TV it's one unbroken wall of posters
+  const grids = split
     ? libraries.map(name => `<h2 class="sub-h">${esc(name)}</h2><div class="grid" data-lib="${esc(name)}"></div>`).join('')
     : `<div class="grid" id="libGrid"></div>`;
   $('#main').innerHTML = `<div class="page"><h1 class="page-title">${title}</h1>
-    ${libraries.length > 1 ? `<div class="chips"><a class="chip ${!lib ? 'on' : ''}" href="${link({ lib: '' })}">All</a>
+    ${tv ? '' : `${libraries.length > 1 ? `<div class="chips"><a class="chip ${!lib ? 'on' : ''}" href="${link({ lib: '' })}">All</a>
       ${libraries.map(name => `<a class="chip ${lib === name ? 'on' : ''}" href="${link({ lib: name })}">${esc(name)}</a>`).join('')}</div>` : ''}
     ${genres.length ? `<div class="chips"><a class="chip ${!genre ? 'on' : ''}" href="${link({ genre: '' })}">All genres</a>
-      ${genres.map(g => `<a class="chip ${genre === g.name ? 'on' : ''}" href="${link({ genre: g.name })}">${esc(g.name)}</a>`).join('')}</div>` : ''}
+      ${genres.map(g => `<a class="chip ${genre === g.name ? 'on' : ''}" href="${link({ genre: g.name })}">${esc(g.name)}</a>`).join('')}</div>` : ''}`}
     <div class="toolbar">
-      <select class="select" id="sort">${[['title', 'A–Z'], ['added', 'Recently added'], ['year', 'Release year'], ['rating', 'Top rated']].map(([k, l]) => `<option value="${k}" ${k === sort ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      ${tv && libraries.length > 1 ? `<a class="chip ${!lib ? 'on' : ''}" href="${link({ lib: '' })}">All</a>${libraries.map(name => `<a class="chip ${lib === name ? 'on' : ''}" href="${link({ lib: name })}">${esc(name)}</a>`).join('')}` : ''}
+      ${tv && genres.length ? `<select class="select" id="genre" aria-label="Genre"><option value="">All genres</option>${genres.map(g => `<option ${genre === g.name ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>` : ''}
+      <select class="select" id="sort" aria-label="Sort by">${[['title', 'A–Z'], ['added', 'Recently added'], ['year', 'Release year'], ['rating', 'Top rated']].map(([k, l]) => `<option value="${k}" ${k === sort ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <a class="chip ${unwatched ? 'on' : ''}" href="${link({ unwatched: unwatched ? '' : '1' })}">Unwatched</a>
       <span class="count">${shown.length} ${kind === 'movies' ? (shown.length === 1 ? 'movie' : 'movies') : (shown.length === 1 ? 'show' : 'shows')}</span>
     </div>
     ${shown.length ? grids : emptyView('', 'Nothing here', genre || unwatched || lib ? 'Try clearing the filters.' : 'No titles found for this profile yet.')}
   </div>`;
-  if (!lib && libraries.length > 1) {
+  if (split) {
     for (const name of libraries) growGrid($(`[data-lib="${CSS.escape(name)}"]`), shown.filter(i => i.library === name), posterCard);
   } else growGrid($('#libGrid'), shown, posterCard);
+  if ($('#genre')) $('#genre').onchange = e => go(link({ genre: e.target.value }), true);
   $('#sort').onchange = e => { store.set(`mq_sort_${kind}`, e.target.value); go(link({ sort: e.target.value }), true); };
 }
 ROUTES.movies = () => pageLibrary('movies');

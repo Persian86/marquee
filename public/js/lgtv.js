@@ -22,6 +22,22 @@
     e.preventDefault(); e.stopImmediatePropagation();
   }, true);
 
+  // ---------- staying up to date ----------
+  // An LG TV keeps Marquee open in the background for days, so an update would never show. On coming back to it,
+  // check whether the server has a newer version and start fresh if so (never while something is playing).
+  let loaded = null;
+  async function fresh() {
+    try {
+      const v = (await (await fetch('/sw.js', { cache: 'no-store' })).text()).match(/SHELL_CACHE = '([^']+)'/)?.[1];
+      if (!v) return;
+      if (loaded && v !== loaded && !window.__player) return location.reload();
+      loaded = loaded || v;
+    } catch {}
+  }
+  fresh();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) fresh(); });
+  document.addEventListener('webOSRelaunch', fresh);
+
   // ---------- Nebula TV home screen ----------
   const LINK = 'mq_tvlink';
   if (new URLSearchParams(location.search).has('tvlink')) { sessionStorage.setItem(LINK, '1'); history.replaceState(null, '', '/' + location.hash); }
