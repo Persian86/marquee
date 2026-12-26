@@ -343,7 +343,7 @@ function adminPanels(o) {
 
     <div class="panel">
       <h2>Notifications & casting</h2>
-      <form id="hookF" class="field"><label>Webhook (optional) — get a message in JARVIS, Discord, Slack or ntfy when new things arrive</label>
+      <form id="hookF" class="field"><label>Webhook (optional) — get a message in Ghost, Discord, Slack or ntfy when new things arrive</label>
         <div class="btn-row" style="flex-wrap:nowrap"><input class="input" name="u" value="${esc(set.webhookUrl)}" placeholder="https://…"><button class="btn">Save</button></div></form>
     </div>
 
@@ -496,7 +496,7 @@ function profileModal(p, redraw, o) {
   let color = p?.color || colors[Math.floor(Math.random() * colors.length)];
   const mins = v => (v == null ? '' : v);
   const m = modal(`<h2>${p ? 'Edit profile' : 'New profile'}</h2>
-    <div class="field"><label>Name</label><input class="input" id="pn" value="${esc(p?.name || '')}" maxlength="30" placeholder="e.g. Zoey"></div>
+    <div class="field"><label>Name</label><input class="input" id="pn" value="${esc(p?.name || '')}" maxlength="30" placeholder="e.g. Mia"></div>
     <div class="field"><label>Colour</label><div class="swatches">${colors.map(c => `<button style="background:${c}" data-c="${c}" class="${c === color ? 'on' : ''}"></button>`).join('')}</div></div>
     <div class="list-item" style="border:0;padding:4px 0 14px"><div class="grow"><div class="t">Kids profile</div><div class="s">Simpler home screen, no settings or search</div></div><label class="switch"><input type="checkbox" id="pk" ${p?.isKids ? 'checked' : ''}><span></span></label></div>
     <div class="field"><label>Can watch</label><select class="input" id="pl">${LEVELS.map((l, i) => `<option value="${i}" ${(p ? p.maxLevel : 4) === i ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
@@ -510,7 +510,7 @@ function profileModal(p, redraw, o) {
     ${p?.hasPin && !p.isAdmin ? `<label style="display:flex;gap:8px;align-items:center;margin:-4px 0 14px;color:var(--muted);font-size:13.5px"><input type="checkbox" id="pr"> Remove PIN</label>` : ''}
     <div class="field"><label>Streaming quality</label><select class="input" id="pq" disabled>${[['1080', '1080p · fixed on all devices']].map(([k, l]) => `<option value="${k}" ${(p?.maxQuality || '') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     <div class="field"><label>Libraries this profile can open</label>
-      <p class="hint">Untick a library and it disappears for this profile, including search. A kids profile should only have Zoey Movies and Zoey TV ticked. Mark those libraries “Safe for kids” when you add them.</p>
+      <p class="hint">Untick a library and it disappears for this profile, including search. A kids profile should only have Kids Movies and Kids TV ticked. Mark those libraries “Safe for kids” when you add them.</p>
       <div class="lib-checks">${o.libraries.map(l => `<label><input type="checkbox" value="${l.id}" data-safe="${l.kids_safe ? 1 : 0}" ${!p || !p.libraries?.length || p.libraries.includes(l.id) ? 'checked' : ''}> ${esc(l.name)}${l.kids_safe ? ' · kids' : ''}</label>`).join('')}</div></div>
     <div class="list-item" style="border:0;padding:0 0 14px"><div class="grow"><div class="t">Guest (friends & grandparents)</div><div class="s">Hidden from “Who's watching?”. They sign in with an invite link instead.</div></div><label class="switch"><input type="checkbox" id="ph" ${p?.hidden ? 'checked' : ''}><span></span></label></div>
     ${p && !p.isAdmin ? `<div class="field"><label>Invite links</label>${(p.invites || []).map(i => `<div class="invite-row"><span class="code">…${esc(i.token.slice(-6))}</span><span class="hint" style="margin:0">${i.expires_at ? `until ${fmtDate(i.expires_at)}` : 'no expiry'} · used ${i.uses}×</span><button class="btn small" data-copy="${esc(i.token)}">Copy</button><button class="btn small danger" data-revoke="${esc(i.token)}">Remove</button></div>`).join('')}

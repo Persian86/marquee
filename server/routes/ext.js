@@ -1,4 +1,4 @@
-// /ext/v1 — for other apps: FamilyNest (movie night), home-screen widgets, and voice assistants (JARVIS, Siri, Google).
+// /ext/v1 — for other apps: FamilyNest (movie night), home-screen widgets, and voice assistants (Ghost, Siri, Google).
 // They sign in with an app key made in Marquee → Settings → Connected apps (or by the Marquee app itself for widgets).
 const express = require('express');
 const path = require('path');
@@ -103,7 +103,7 @@ r.get('/widget', (req, res) => {
 });
 
 // ---------- movie night (FamilyNest) ----------
-// Who's voting: ?member=Hayley (matched to the Marquee profile with that name, if there is one)
+// Who's voting: ?member=Jane (matched to the Marquee profile with that name, if there is one)
 function member(req, room) {
   const name = String(req.query.member || req.body?.member || req.profile.name).trim();
   return movienight.join(room, { name, source: req.appToken.kind === 'familynest' ? 'familynest' : 'app' });

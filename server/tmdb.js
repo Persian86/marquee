@@ -201,7 +201,7 @@ async function lookupShow(title, year) {
 // Folders in TV libraries are often collections rather than series ("Pixar Short Films Collection - Volume 2
 // (2007–2012) (1080p…)", "Peanuts - Holiday Features and Specials"). Try a cleaned-up name and simpler
 // versions of it, as a TV series, then as a film (TMDB lists many of these collections as films), then as a
-// film collection. Only results whose name really fits are taken, so "Zoey Movies" doesn't become "Zoey 101".
+// film collection. Only results whose name really fits are taken, so "Kids Movies" doesn't become a film called "Kids".
 const STOP = new Set(['the', 'a', 'an', 'and', 'of', 'collection', 'complete', 'specials', 'special', 'features', 'feature', 'holiday', 'volume', 'vol', 'series', 'tv', 'movies', 'films', 'shorts']);
 const words = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/&/g, ' and ').split(/[^a-z0-9]+/).filter(Boolean);
 /** Does the result's name fit what we searched for? Most of the searched words must be in it, and vice versa. */

@@ -7,7 +7,7 @@ ROUTES.setup = async () => {
     <h1>Welcome! Let's set up your server</h1>
     <form class="setup-card panel" id="f">
       <p class="hint">First, create your admin profile. You'll use it to manage libraries and family profiles. The PIN stops others from changing settings.</p>
-      <div class="field"><label>Your name</label><input class="input" name="name" required maxlength="30" autocomplete="off" placeholder="e.g. Adam"></div>
+      <div class="field"><label>Your name</label><input class="input" name="name" required maxlength="30" autocomplete="off" placeholder="e.g. Alex"></div>
       <div class="field"><label>Admin PIN (4–8 digits)</label><input class="input" name="pin" required inputmode="numeric" pattern="[0-9]{4,8}" type="password" autocomplete="new-password"></div>
       <button class="btn primary" style="width:100%">Create profile</button>
     </form></div>`;
@@ -572,7 +572,7 @@ ROUTES.collections = async () => {
   const d = await api('/api/collections');
   $('#main').innerHTML = `<div class="page"><h1 class="page-title">Collections</h1>
     <div class="section-head"><h2>Family lists</h2><button class="btn small" id="newList">${ICON.plus} New list</button></div>
-    ${d.lists.length ? `<div class="grid">${d.lists.map(l => collectionCard(l, `#/list/${l.id}`)).join('')}</div>` : '<p class="hint">Make lists like “Friday movie night” or “Zoey’s favourites” — tap ⋯ on any title to add it.</p>'}
+    ${d.lists.length ? `<div class="grid">${d.lists.map(l => collectionCard(l, `#/list/${l.id}`)).join('')}</div>` : '<p class="hint">Make lists like “Friday movie night” or “Mia’s favourites” — tap ⋯ on any title to add it.</p>'}
     <div class="section-head" style="margin-top:30px"><h2>Movie collections</h2></div>
     ${d.collections.length ? `<div class="grid">${d.collections.map(c => collectionCard(c, `#/collection/${c.id}`)).join('')}</div>` : '<p class="hint">Film series (like Toy Story or Harry Potter) appear here automatically when you have two or more of them.</p>'}
   </div>`;
