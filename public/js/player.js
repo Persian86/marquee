@@ -847,7 +847,7 @@ ROUTES.play = async id => {
   const onHide = () => { if (document.visibilityState === 'hidden') beat(true); };
   document.addEventListener('visibilitychange', onHide);
 
-  window.__player = { toggle: () => togglePlay(), seek: t => seek(t), cur, next: () => playNext(), stop: () => close(), paused: () => paused(),
+  window.__player = { itemId: () => S.item && S.item.id, toggle: () => togglePlay(), seek: t => seek(t), cur, next: () => playNext(), stop: () => close(), paused: () => paused(),
     pause: () => { if (!paused()) togglePlay(); }, resume: () => { if (paused()) togglePlay(); },
     chapter: dir => {
       const list = (S.info?.chapters || []).map(c => c.start).filter(n => n > 0).sort((a, b) => a - b);

@@ -81,6 +81,17 @@ function visible(profile, levelExpr = 'i.level', l = 'l') {
   return `(${libCond} AND (${l}.kids_safe = 1 OR (${levelExpr} IS NOT NULL AND ${levelExpr} <= ${lvl})))`;
 }
 
+// A rating limit set from outside the profile (Ghost's child safety): never raises what the profile may already see.
+// Limited, it also loses admin pages. Cookie `mq_limit` = the highest level allowed on this screen.
+function limited(profile, level) {
+  if (!Number.isInteger(level) || level < 0 || level > 4) return profile;
+  return { ...profile, max_level: Math.min(profile.max_level | 0, level), rating_limit: level };
+}
+function screenLimit(req) {
+  const v = parseCookies(req).mq_limit;
+  return /^[0-4]$/.test(v || '') ? +v : null;
+}
+
 // Hide lower-quality duplicates of the same film (same TMDB match in two places)
 const SAME_FILM = `(d.type = 'movie' AND d.id != i.id AND ((i.tmdb_id IS NOT NULL AND d.tmdb_id = i.tmdb_id)
   OR (i.tmdb_id IS NULL AND d.tmdb_id IS NULL AND LOWER(d.title) = LOWER(i.title) AND d.year IS i.year)))`;
@@ -192,5 +203,5 @@ function capQuality(profile, q) {
 
 module.exports = {
   TRUST_PROXY, isOutside, profileLibs, capQuality, QUALITY_ORDER, now, COLORS, hashPin, checkPin, parseCookies, createSession, img, publicProfile, visible, NOT_DUP, SAME_FILM, formatItem, formatCard,
-  PROGRESS_JOIN, PROGRESS_COLS, EP_ORDER, getVisibleItem, canSee, visibleTo, showList, movieList, itemsByIds, wrap,
+  PROGRESS_JOIN, PROGRESS_COLS, EP_ORDER, getVisibleItem, canSee, visibleTo, limited, screenLimit, showList, movieList, itemsByIds, wrap,
 };

@@ -35,6 +35,18 @@
       pending = { ...c, confirmed: false, queuedAt: Date.now() }; receipt(c, 'queued'); return true;
     },
     result: id => receipts.get(id) || null,
+    // Ghost's child safety changed what this screen may show (cookie mq_limit). A film still within the limit
+    // keeps playing; anything else stops, and the library is loaded again with the new limit.
+    async limitChanged() {
+      const p = window.__player, id = p && p.itemId && p.itemId();
+      if (id) {
+        const ok = await fetch(`/api/items/${id}`, { cache: 'no-store' }).then(r => r.ok, () => false);
+        if (ok) return 'kept';
+        p.stop();
+      }
+      location.hash = '#/'; location.reload();
+      return 'reloaded';
+    },
     commit(id) {
       if (pending?.requestId !== id || cancelled.has(pending.voiceCallId)) return false;
       pending.confirmed = true; return true;
