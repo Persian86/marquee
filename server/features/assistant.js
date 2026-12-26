@@ -59,7 +59,9 @@ function playable(profile, row) {
   return ep ? { id: ep.id, label: `${row.title}, season ${ep.season} episode ${ep.episode}` } : null;
 }
 
+const NOT_RATED = "That one isn't rated for kids, so a grown-up needs to allow it first.";
 function play(profile, target, device, preferredDevice, voiceCallId) {
+  if (profile.rating_limit != null && !C.visibleTo(profile, target.id)) return { ok: false, speech: NOT_RATED };
   const dev = device || findDevice(profile, preferredDevice);
   const check = activity.check(profile, target.id);
   if (!check.ok) return { ok: false, speech: check.message };
@@ -74,6 +76,9 @@ function control(profile, type, device, extra = {}, voiceCallId) {
   const list = devices.list(profile).filter(d => d.state);
   const dev = device || (list.length === 1 ? list[0] : list.find(d => d.state?.playing));
   if (!dev) return { ok: false, speech: list.length ? 'Which screen? Say, for example, pause on the lounge TV.' : "Nothing's playing on Marquee right now." };
+  // Limited: only control something that's within the limit (pausing and stopping are always fine)
+  if (profile.rating_limit != null && !['pause', 'stop'].includes(type) && !(dev.state?.itemId && C.visibleTo(profile, dev.state.itemId)))
+    return { ok: false, speech: NOT_RATED };
   const requestId = devices.command(profile, dev.clientId, { type, ...extra, ...(voiceCallId ? { voiceCallId, targetConnectionId: dev.connectionId } : {}) });
   const words = { pause: 'Paused', resume: 'Playing', toggle: 'Okay', stop: 'Stopped', seekBy: extra.by > 0 ? `Skipped forward ${extra.by} seconds` : `Went back ${-extra.by} seconds`, next: 'Next episode' };
   return { ok: true, speech: `${words[type] || 'Done'} on ${dev.name}`, action: { requestId, type: 'command', command: type, device: dev.name } };
@@ -100,7 +105,7 @@ async function suggest(profile, mood) {
   return { ok: true, speech: `How about ${pick.title}${pick.year ? ` from ${pick.year}` : ''}${about}`, action: { type: 'suggest', itemId: pick.id, url: `marquee://item/${pick.id}` } };
 }
 
-async function handle(profile, raw, { device: preferredDevice = null, targetClientId = null, targetConnectionId = null, voiceCallId = null } = {}) {
+async function handle(profile, raw, { device: preferredDevice = null, targetClientId = null, targetConnectionId = null, voiceCallId = null, maxLevel = null } = {}) {
   let exact = null;
   if (targetClientId !== null) {
     if (typeof targetConnectionId !== 'string' || !/^[A-Za-z0-9_-]{1,160}$/.test(targetConnectionId) || typeof targetClientId !== 'string' || !/^[A-Za-z0-9_-]{1,160}$/.test(targetClientId) ||
@@ -113,6 +118,7 @@ async function handle(profile, raw, { device: preferredDevice = null, targetClie
     if (!watching) return { ok: false, speech: 'Sign into Marquee on this tablet again.' };
     profile = watching;
   }
+  if (maxLevel != null) profile = C.limited(profile, maxLevel);
   let text = norm(raw).replace(/^(hey |ok |okay )?(ghost|jarvis|siri|google|marquee)\b,?\s*/, '').replace(/\s*(please|thanks|thank you)$/, '').replace(/\s+(in|on|using) marquee$/, '').trim();
   if (!text) return { ok: false, speech: 'Try: play Bluey on the lounge TV.' };
 

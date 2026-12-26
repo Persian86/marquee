@@ -72,11 +72,13 @@ r.get(/^\/img\/(.+)$/, C.wrap(async (req, res) => {
   if (!full || !full.startsWith(tmdb.IMG_DIR) || !fs.existsSync(full)) return res.status(404).end();
   res.set('Cache-Control', 'private, max-age=604800').sendFile(full);
 }));
+// An optional rating limit from the caller: 0 = G, 1 = PG … Anything else that's sent counts as G, never as no limit.
+const levelOf = v => (v == null || v === '' ? null : /^[0-4]$/.test(String(v)) ? +v : 0);
 const extImg = req => u => (u && u.startsWith('/img/') ? `/ext/v1/img/${u.slice(5)}?k=${encodeURIComponent(req.appToken.token)}` : u);
 
 // ---------- widgets: Continue watching + New arrivals ----------
 r.get('/widget', (req, res) => {
-  const p = req.profile;
+  const p = C.limited(req.profile, levelOf(req.query.maxLevel));
   const img = extImg(req);
   const cont = db.prepare(`SELECT i.*, ${C.PROGRESS_COLS}, s.title AS show_title, s.poster AS show_poster, s.backdrop AS show_backdrop
     FROM progress pr JOIN items i ON i.id = pr.item_id LEFT JOIN items s ON s.id = i.parent_id JOIN libraries l ON l.id = i.library_id
@@ -157,9 +159,9 @@ r.get('/movienight/:code/event.ics', (req, res) => {
 });
 
 // ---------- voice assistants ----------
-r.get('/assistant/capabilities', (req, res) => res.json({ strictClientTarget: 1, ghostHold: 1 }));
+r.get('/assistant/capabilities', (req, res) => res.json({ strictClientTarget: 1, ghostHold: 1, maxLevel: 1 }));
 r.post('/assistant', C.wrap(async (req, res) => {
-  try { res.json(await assistant.handle(req.profile, String(req.body?.text || ''), { device: req.body?.device || null, targetClientId: req.body?.targetClientId ?? null, targetConnectionId: req.body?.targetConnectionId ?? null, voiceCallId: req.body?.voiceCallId ?? null })); }
+  try { res.json(await assistant.handle(req.profile, String(req.body?.text || ''), { device: req.body?.device || null, targetClientId: req.body?.targetClientId ?? null, targetConnectionId: req.body?.targetConnectionId ?? null, voiceCallId: req.body?.voiceCallId ?? null, maxLevel: levelOf(req.body?.maxLevel) })); }
   catch (e) { res.json({ ok: false, speech: e.message }); }
 }));
 

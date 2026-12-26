@@ -117,7 +117,9 @@ function auth(req, res, next) {
     if (Math.random() < 0.05) db.prepare('UPDATE app_tokens SET last_used = ? WHERE token = ?').run(now(), key);
     return next();
   }
-  req.profile = row;
+  const limit = C.screenLimit(req);
+  // On a limited screen nobody is an admin: the settings that decide ratings aren't reachable from it
+  req.profile = limit == null ? row : { ...C.limited(row, limit), is_admin: 0 };
   req.token = token;
   if (now() - (row.s_last_seen || 0) > 60000) db.prepare('UPDATE sessions SET last_seen = ?, ip = ? WHERE token = ?').run(now(), String(req.ip || '').replace(/^::ffff:/, ''), token);
   next();
