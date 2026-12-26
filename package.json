@@ -10,14 +10,14 @@
   "license": "ISC",
   "dependencies": {
     "express": "^4.22.3",
-    "fast-xml-parser": "^4.5.7",
+    "fast-xml-parser": "^5.12.2",
     "hls.js": "^1.7.3",
     "web-push": "^3.6.7"
   },
   "private": true,
   "optionalDependencies": {
-    "@vladmandic/face-api": "1.7.15",
     "@tensorflow/tfjs": "4.22.0",
-    "@tensorflow/tfjs-backend-wasm": "4.22.0"
+    "@tensorflow/tfjs-backend-wasm": "4.22.0",
+    "@vladmandic/face-api": "1.7.15"
   }
 }

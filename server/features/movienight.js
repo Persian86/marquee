@@ -15,7 +15,7 @@ function newCode() {
   return c;
 }
 
-// Profiles are looked up by id, or by name for people joining from FamilyNest ("Zoey" → Zoey's Marquee profile)
+// Profiles are looked up by id, or by name for people joining from FamilyNest ("Mia" → Mia's Marquee profile)
 function profileByName(name) {
   return db.prepare('SELECT * FROM profiles WHERE LOWER(name) = LOWER(?) AND hidden = 0').get(String(name || '').trim()) || null;
 }

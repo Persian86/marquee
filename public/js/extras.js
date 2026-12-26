@@ -190,7 +190,7 @@ ROUTES['photo-person'] = async id => {
   $('#ppShow').onclick = () => lightbox(p.photos, 0, true);
   if (!canEdit) return;
   $('#ppName').onclick = () => {
-    const m = modal(`<h2>${p.name ? 'Rename' : 'Who is this?'}</h2><form id="pf"><input class="input" name="n" value="${esc(p.name || '')}" placeholder="e.g. Zoey" maxlength="40" autocomplete="off">
+    const m = modal(`<h2>${p.name ? 'Rename' : 'Who is this?'}</h2><form id="pf"><input class="input" name="n" value="${esc(p.name || '')}" placeholder="e.g. Mia" maxlength="40" autocomplete="off">
       <p class="hint">Using a name that's already taken joins the two together (handy for baby photos).</p><div class="btn-row"><button class="btn primary">Save</button></div></form>`);
     $('#pf', m.el).onsubmit = async e => {
       e.preventDefault();
@@ -472,7 +472,7 @@ async function loadExtrasPanels() {
       <div class="btn-row"><button class="btn small primary" id="xShSave">Save</button><a class="btn small" href="#/shares">All shared links</a></div></div>
 
     <div class="panel"><h2>Connected apps</h2>
-      <p class="hint">Keys that let other apps use Marquee: <b>FamilyNest</b> (movie night voting), <b>voice assistants</b> like JARVIS or Siri Shortcuts, and <b>home-screen widgets</b>. Each key acts as one profile. Remove a key and that app stops working straight away.</p>
+      <p class="hint">Keys that let other apps use Marquee: <b>FamilyNest</b> (movie night voting), <b>voice assistants</b> like Ghost or Siri Shortcuts, and <b>home-screen widgets</b>. Each key acts as one profile. Remove a key and that app stops working straight away.</p>
       <div class="list">${tokens.map(t => `<div class="list-item"><div class="grow"><div class="t">${esc(t.name)} <span class="pill">${esc(kindName[t.kind] || t.kind)}</span></div>
         <div class="s">As ${esc(t.profile)} · key ${esc(t.hint)} · ${t.last_used ? `used ${ago(t.last_used)}` : 'not used yet'}</div></div><button class="btn small" data-tx="${t.id}">Remove</button></div>`).join('') || '<p class="hint">None yet.</p>'}</div>
       <div class="btn-row" style="margin-top:10px"><button class="btn small primary" data-tn="familynest">${ICON.plus} Connect FamilyNest</button><button class="btn small" data-tn="assistant">${ICON.plus} Voice assistant key</button><button class="btn small" data-tn="widget">${ICON.plus} Widget key</button></div></div>
@@ -519,9 +519,9 @@ async function loadExtrasPanels() {
 }
 
 function newAppKey(kind, profiles) {
-  const names = { familynest: 'FamilyNest', assistant: 'JARVIS', widget: 'Widget' };
+  const names = { familynest: 'FamilyNest', assistant: 'Ghost', widget: 'Widget' };
   const m = modal(`<h2>${kind === 'familynest' ? 'Connect FamilyNest' : kind === 'assistant' ? 'Voice assistant key' : 'Widget key'}</h2>
-    <p class="hint">${kind === 'familynest' ? 'FamilyNest uses this to show movie night voting. People vote under their own names, and anyone whose name matches a Marquee profile (like Zoey) gets that profile’s age limits.'
+    <p class="hint">${kind === 'familynest' ? 'FamilyNest uses this to show movie night voting. People vote under their own names, and anyone whose name matches a Marquee profile (like Mia) gets that profile’s age limits.'
       : kind === 'assistant' ? 'Paste this into Ghost (Settings → Marquee), or a Siri Shortcut / Tasker, so it can say “play Bluey on the lounge TV”.'
       : 'The Marquee apps make widget keys for themselves — you only need this for something custom.'}</p>
     <div class="field"><label>Name</label><input class="input" id="akN" value="${names[kind]}" maxlength="60"></div>

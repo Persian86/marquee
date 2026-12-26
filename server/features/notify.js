@@ -1,4 +1,4 @@
-// "New on Marquee" alerts: in-app list, phone push notifications, and an optional webhook (JARVIS, Discord, ntfy…)
+// "New on Marquee" alerts: in-app list, phone push notifications, and an optional webhook (Ghost, Discord, ntfy…)
 const webpush = require('web-push');
 const { db, getSetting, setSetting } = require('../db');
 

@@ -1,5 +1,5 @@
 // Faces in photos: finds faces, groups the same person together, and lets you name them
-// ("show me every photo of Zoey"). Runs quietly in the background on the FygoOS box.
+// ("show me every photo of Mia"). Runs quietly in the background on the FygoOS box.
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -144,7 +144,7 @@ function facesIn(itemId) {
 // ---------- changing ----------
 function rename(personId, name) {
   name = String(name || '').trim().slice(0, 40) || null;
-  // Naming a second group with an existing name merges them ("Zoey" as a baby and "Zoey" now)
+  // Naming a second group with an existing name merges them ("Mia" as a baby and "Mia" now)
   const same = name && db.prepare('SELECT id FROM face_people WHERE LOWER(name) = LOWER(?) AND id != ?').get(name, personId);
   if (same) { merge(personId, same.id); return same.id; }
   db.prepare('UPDATE face_people SET name = ? WHERE id = ?').run(name, personId);
@@ -157,7 +157,7 @@ function merge(fromId, intoId) {
   centroids = null;
 }
 function hide(personId, hidden = true) { db.prepare('UPDATE face_people SET hidden = ? WHERE id = ?').run(hidden ? 1 : 0, personId); }
-// "That's not Zoey" / "This is Hayley"
+// "That's not Mia" / "This is Jane"
 function setFace(faceId, { personId = undefined, name = undefined }) {
   const f = db.prepare('SELECT * FROM faces WHERE id = ?').get(faceId);
   if (!f) throw new Error('Face not found');

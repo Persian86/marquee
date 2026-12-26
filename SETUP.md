@@ -22,7 +22,7 @@ Music/
 Photos/
   Beach Day/IMG_20240311_120001.jpg         ← each folder becomes an album, sorted by date taken
 Home Videos/
-  Zoey's Birthday 2023/VID_20230514_101500.mp4
+  Mia's Birthday 2023/VID_20230514_101500.mp4
 ```
 - **Different versions of a film** can sit side by side, e.g. `Blade Runner (1982) {edition-Final Cut}.mkv` and `Blade Runner (1982).mkv`. Marquee asks which one to play.
 - **Kodi/Jellyfin `.nfo` files** are read automatically if you have them.
@@ -70,7 +70,7 @@ Your profiles, history and settings are kept: they live in `/volume1/AppData/mar
 1. **Create your admin profile** with a PIN.
 2. In **Settings → Libraries**, your folders should already be listed and scanning. If one isn't, tap **Add library**, pick what's in it (Movies, TV Shows, Home Videos, Music or Photos), then choose the folder under `/media`.
 3. **Posters & info:** get a free key from <https://www.themoviedb.org/settings/api>. Sign up, choose *Create → Developer*, and fill in the short form; "personal media server" is fine for the purpose. Paste the **API Key** into Settings and tap **Save**. Artwork, descriptions and age ratings then fill in over a few minutes.
-4. **Family profiles:** tap **Add profile** for each person. For Zoey, turn on **Kids profile** and pick a rating limit (e.g. *Up to PG*). Kids profiles only see titles at or below that rating. To show everything in a library regardless of rating (e.g. a "Kids" folder), edit that library and turn on **Kids safe**. Music, photos and home videos are kids-safe by default.
+4. **Family profiles:** tap **Add profile** for each person. For Mia, turn on **Kids profile** and pick a rating limit (e.g. *Up to PG*). Kids profiles only see titles at or below that rating. To show everything in a library regardless of rating (e.g. a "Kids" folder), edit that library and turn on **Kids safe**. Music, photos and home videos are kids-safe by default.
 5. If a title matched the wrong movie, open it, tap **⋯** → **Fix match**.
 
 ## 6. Watching away from home
@@ -117,7 +117,7 @@ Tailscale creates a private network between your devices. Nothing is exposed to 
    - **iPhone/iPad:** Safari → Share → **Add to Home Screen**
    - **Android:** Chrome → ⋮ → **Add to Home screen**
 
-   Share the Tailscale invite with Hayley so her phone can join too: in the admin page, use **Share** on the machine, or add her as a user.
+   Share the Tailscale invite with Jane so her phone can join too: in the admin page, use **Share** on the machine, or add her as a user.
 
 **The apps switch between home and away by themselves.** The Marquee apps (Android, iPhone/iPad, Mac) know two addresses for your server: the home one (`192.168.x.x:8420`), used on your Wi-Fi, and the away one (Tailscale), used everywhere else. Nobody picks, and you stay signed in on both. To teach them the away address, do **one** of these, once:
 - Open Marquee at its Tailscale address in any browser while signed in as an admin. The server remembers it.
@@ -213,7 +213,7 @@ Prefer no install at all? In Safari, open your `https://…ts.net` address, then
 - Make a profile and turn on **Guest**. It's hidden from "Who's watching?". You can choose which libraries it can use, and cap its quality (e.g. 480p for slow connections).
 - In that profile, tap **Make an invite link** and send it. It signs their device straight in, and that device can't switch to your family profiles.
 - They also need to reach your server. In the Tailscale admin page, use **Share** on your Fygo machine and send them the link. They install Tailscale (free) and accept it, and they only see that one machine, nothing else on your network.
-- **Any profile** can be limited to certain libraries. For example, Zoey gets *Kids Movies*, *Music* and *Home Videos* only.
+- **Any profile** can be limited to certain libraries. For example, Mia gets *Kids Movies*, *Music* and *Home Videos* only.
 
 **For the kids**
 - **Kids profiles** get a simple, big-picture home screen with no search or settings.
@@ -223,7 +223,7 @@ Prefer no install at all? In Safari, open your `https://…ts.net` address, then
 **For you (the admin)**
 - **More → Activity** shows who's watching what, on which device, and whether it's being converted. You can **Stop** a stream with a message. It also shows how busy the box is, viewing history for each person, and a screen-time chart.
 - **Prepared copies:** turn on *Prepare the next episodes automatically* so the next couple of episodes of whatever the family is watching are converted ahead of time. They then start instantly and don't load the box during playback. Anything can also be prepared by hand from **⋯ → Prepare phone-friendly copy**.
-- **What's new:** the bell lists new arrivals. Turn on **Notify this device** in Settings for a phone notification (with the https address; iPhone needs Marquee added to the home screen first). For **JARVIS** or Discord/ntfy, paste a webhook URL in Settings. Marquee POSTs JSON like `{"event":"new_media","title":"New on Marquee","body":"2 new episodes of Bluey just arrived","items":[…]}`.
+- **What's new:** the bell lists new arrivals. Turn on **Notify this device** in Settings for a phone notification (with the https address; iPhone needs Marquee added to the home screen first). For **Ghost** or Discord/ntfy, paste a webhook URL in Settings. Marquee POSTs JSON like `{"event":"new_media","title":"New on Marquee","body":"2 new episodes of Bluey just arrived","items":[…]}`.
 - **Duplicate finder** (Settings) lists films you have more than one copy of. Only the best copy shows in the library.
 - **Storage warnings:** you get a notification if a drive is nearly full, and Settings shows how much space is left.
 - **Requests setup:** install **Radarr** and **Sonarr** from the Fygo App Store and connect them to your download client. Then, in Marquee **Settings → Requests**, paste each address and API key (found in their Settings → General), tap **Save & test**, and pick the folder and quality.
@@ -248,7 +248,7 @@ Prefer no install at all? In Safari, open your `https://…ts.net` address, then
   - Originals are kept in a hidden `.marquee-originals` folder for a few days, in case you want one back.
 - **AI subtitles:** the first time they're used, Marquee downloads the speech model (about 150 MB) to your config folder. Everything after that runs on the box; nothing is uploaded.
 - **Face grouping in photos:** runs by itself in the background, pausing while anyone is watching. Name people under **Photos → People**.
-- **FamilyNest, JARVIS and widgets:** make a key in **Settings → Connected apps**, and paste it into the other app.
+- **FamilyNest, Ghost and widgets:** make a key in **Settings → Connected apps**, and paste it into the other app.
 
 ## Troubleshooting
 

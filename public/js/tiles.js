@@ -1,4 +1,4 @@
-/* Marquee — app-style icon tiles, from Adam's "flat dark" phone icon set: one bright colour on a black squircle.
+/* Marquee — app-style icon tiles, from a "flat dark" phone icon set: one bright colour on a black squircle.
    Use tileIcon('film') for an SVG string. The small line icons in core.js (ICON) are still used inside buttons. */
 'use strict';
 const TILES = (() => {
